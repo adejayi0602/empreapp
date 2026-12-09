@@ -19,7 +19,7 @@ const STUDENT_PHOTO = ['png', 'jpg', 'jpeg'];
 const LEARN_DEFAULTS = [
     'app_fee' => '0', 'app_fee_extra' => '0', 'unlock_days' => '30', 'pass_mark' => '50', 'cohort_label' => 'Cohort 1, 2027',
     'apply_open' => '1', 'pay_note' => 'Pay the application fee by bank transfer, then submit your payment reference below. Your account is unlocked once our team confirms the payment.',
-    'ceo_name' => '', 'ceo_title' => 'Chief Executive Officer',
+    'whatsapp' => '08139645973', 'ceo_name' => '', 'ceo_title' => 'Chief Executive Officer',
     'cert_heading' => 'Certificate of Completion', 'cert_sub' => 'This is to certify that',
     'cert_body' => 'has successfully completed the {course} programme at Empre Technologies Limited, from {start} to {end}, and has passed every assessment, assignment and the capstone project.',
     'cert_footer' => 'Empre Technologies Limited · Technology that empowers businesses to grow.', 'ceo_sig' => '',
@@ -204,7 +204,7 @@ function create_enrollment(int $studentId, array $course): int {
     $fee = course_fee($course, $first);
     $enId = run("INSERT INTO enrollments(student_id,course_id,status,cohort,applied_at) VALUES(?,?,?,?,?)", [$studentId, $course['id'], 'Pending', lcfg('cohort_label'), now()]);
     if ($fee > 0) new_fee_invoice($studentId, $enId, 'Scholarship application fee: ' . $course['title'], $fee);
-    else learn_activate($enId, 'System (no fee)');
+    // Nothing unlocks by itself: an admin must confirm the payment (or approve a fee-free application) first.
     return $enId;
 }
 function learn_mail(string $to, string $subject, string $headline, string $text, string $btn = '', string $path = 'student-dash.php', string $tone = 'info', string $pill = 'Scholarship'): void {
@@ -367,4 +367,19 @@ function student_switcher(array $ens, array $sel, string $page): void {
     echo '<div class="sd-sw"><span>Course:</span>';
     foreach ($ens as $e) echo '<a class="' . ((int)$e['id'] === (int)$sel['id'] ? 'on' : '') . '" href="' . $page . '?e=' . (int)$e['id'] . '">' . e($e['ctitle']) . '</a>';
     echo '</div>';
+}
+
+/** wa.me link for the academy WhatsApp number (stored as 0813… or +234… in Scholarship settings). */
+function wa_number(): string {
+    $n = preg_replace('/\D+/', '', (string)lcfg('whatsapp'));
+    if ($n === '') return '';
+    if ($n[0] === '0') $n = '234' . substr($n, 1);
+    return $n;
+}
+function wa_link(string $msg): string { $n = wa_number(); return $n ? 'https://wa.me/' . $n . '?text=' . rawurlencode($msg) : ''; }
+/** Staff who should be told when a student says they have paid. */
+function billing_staff_emails(): array {
+    $e = [NOTIFY_EMAIL];
+    foreach (q("SELECT email FROM admins WHERE active=1 AND role IN ('super_admin','manager','billing') AND email<>''") as $r) $e[] = $r['email'];
+    return array_values(array_unique($e));
 }

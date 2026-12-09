@@ -93,6 +93,7 @@ function admin_head(string $title, string $active = ''): void {
     if (can('contacts.view')) $nav['contacts']  = ['contacts.php', 'Contacts', (int)qv("SELECT COUNT(*) FROM contacts WHERE status='New'")];
     if (can('students.view')) $nav['students']  = ['students.php', 'Students', (int)qv("SELECT COUNT(*) FROM enrollments WHERE status='Pending'")];
     elseif (can('students.create')) $nav['studentnew'] = ['student-new.php', 'Add student', 0];
+    if (can('billing.manage')) $nav['payq'] = ['pay-queue.php', '💳 Payments to confirm', (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'")];
     if (can('courses.view'))  $nav['courses']   = ['courses.php', 'Courses', 0];
     if (teach_level() !== '') {   // Teaching & learning: tutors and moderators live here; admins can reach it too
         $own = teach_level() === 'own';

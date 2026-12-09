@@ -6,7 +6,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     save_setting('app_fee', $money('app_fee')); save_setting('app_fee_extra', $money('app_fee_extra'));
     save_setting('unlock_days', (string)max(0, min(365, (int)post('unlock_days', 4)))); save_setting('pass_mark', (string)max(1, min(100, (int)post('pass_mark', 3))));
     save_setting('cohort_label', line(post('cohort_label', 60)) ?: 'Cohort 1'); save_setting('apply_open', post('apply_open', 1) === '1' ? '1' : '0');
-    save_setting('pay_note', trim(post('pay_note', 500)));
+    save_setting('pay_note', trim(post('pay_note', 500))); save_setting('whatsapp', line(post('whatsapp', 25)));
     foreach (['bank_name', 'account_name', 'account_number'] as $k) save_setting($k, line(post($k, 100)));
     log_act('settings', 0, 'Scholarship settings updated'); flash('Scholarship settings saved.'); redirect('learning-settings.php');
 }
@@ -17,7 +17,8 @@ admin_head('Scholarship settings', 'learnsettings'); ?>
   <div class="row"><div class="f"><label>First course (<?= e(setting('currency')) ?>)</label><input name="app_fee" inputmode="decimal" value="<?= e(lcfg('app_fee')) ?>"></div><div class="f"><label>Each additional course (<?= e(setting('currency')) ?>)</label><input name="app_fee_extra" inputmode="decimal" value="<?= e(lcfg('app_fee_extra')) ?>"></div></div>
   <div class="f"><label>Message shown to students above the bank details</label><textarea name="pay_note" style="min-height:70px"><?= e(lcfg('pay_note')) ?></textarea></div></div>
 <div class="card" style="margin:0"><h3>Bank account for payments</h3><p class="muted small" style="margin-top:-6px">Shown to students on their locked dashboard, and on invoices.</p>
-  <div class="f"><label>Bank name</label><input name="bank_name" value="<?= e(setting('bank_name')) ?>"></div><div class="f"><label>Account name</label><input name="account_name" value="<?= e(setting('account_name')) ?>"></div><div class="f"><label>Account number</label><input name="account_number" value="<?= e(setting('account_number')) ?>"></div></div>
+  <div class="f"><label>Bank name</label><input name="bank_name" value="<?= e(setting('bank_name')) ?>"></div><div class="f"><label>Account name</label><input name="account_name" value="<?= e(setting('account_name')) ?>"></div><div class="f"><label>Account number</label><input name="account_number" value="<?= e(setting('account_number')) ?>"></div>
+  <div class="f"><label>WhatsApp number for payment proof</label><input name="whatsapp" value="<?= e(lcfg('whatsapp')) ?>" placeholder="08139645973"><small class="muted">Students get a “Share on WhatsApp” button with their payment details filled in. Change the number here any time.</small></div></div>
 <div class="card" style="margin:0"><h3>Learning rules</h3>
   <div class="row"><div class="f"><label>Days before a student can apply for another course</label><input type="number" name="unlock_days" min="0" max="365" value="<?= (int)lcfg('unlock_days') ?>"><small class="muted">Counted from the day the application fee is confirmed. You can unlock or hold any single student from their page.</small></div>
   <div class="f"><label>Default pass mark (%)</label><input type="number" name="pass_mark" min="1" max="100" value="<?= (int)lcfg('pass_mark') ?>"></div></div></div>

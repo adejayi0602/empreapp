@@ -26,6 +26,9 @@ $recentS = can('students.view') ? q("SELECT * FROM students ORDER BY id DESC LIM
 $recentC = can('contacts.view') ? q("SELECT * FROM contacts ORDER BY id DESC LIMIT 6") : [];
 admin_head('Dashboard', 'dashboard'); ?>
 <p class="muted" style="margin-top:0">Welcome back, <b style="color:var(--ink)"><?= e(explode(' ', $me['name'])[0]) ?></b> · <?= e(($me['title'] ? $me['title'] . ' · ' : '') . role_label($me['role'])) ?></p>
+<?php if (can('billing.manage') && ($pq = (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'"))): ?>
+<div class="card" style="border-left:6px solid #F77F00;background:#fff7ea;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">💳 <?= $pq ?> student payment<?= $pq > 1 ? 's' : '' ?> waiting to be confirmed</b><br><span class="muted">Students have said they paid the application fee. Confirm to unlock their dashboards.</span></div><a class="btn" href="pay-queue.php">Review payments</a></div>
+<?php endif; ?>
 <?php if ($cards): ?><div class="grid g4" style="margin-bottom:18px">
 <?php foreach ($cards as [$cls, $label, $val, $sub]): ?><div class="card stat <?= $cls ?>"><small><?= e($label) ?></small><b><?= e($val) ?></b><span><?= e($sub) ?></span></div><?php endforeach; ?></div><?php endif; ?>
 

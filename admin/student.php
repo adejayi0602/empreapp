@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Server-side permission check for every action (the UI also hides buttons, but this is what enforces it)
     $need = ['profile' => 'students.edit', 'application' => 'students.edit', 'add_invoice' => 'billing.manage', 'quick_plan' => 'billing.manage',
              'cancel_invoice' => 'billing.manage', 'reopen_invoice' => 'billing.manage', 'add_payment' => 'billing.manage', 'payment_status' => 'billing.manage',
-             'delete_invoice' => 'billing.delete', 'delete_payment' => 'billing.delete', 'delete_student' => 'students.delete', 'learn_activate' => 'settings.manage'];
+             'delete_invoice' => 'billing.delete', 'delete_payment' => 'billing.delete', 'delete_student' => 'students.delete', 'learn_activate' => 'settings.manage', 'learn_lock' => 'settings.manage'];
     if (!isset($need[$a])) deny();
     require_perm($need[$a]);
     switch ($a) {
@@ -119,6 +119,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     case 'learn_activate':
         foreach (q("SELECT id FROM enrollments WHERE student_id=? AND status='Pending'", [$id]) as $pe) learn_activate((int)$pe['id'], $me . ' (fee waived)');
         flash('Dashboard unlocked without a payment.'); break;
+    case 'learn_lock':
+        run("UPDATE enrollments SET status='Pending', started_at=NULL, ends_at=NULL WHERE student_id=? AND status='Active'", [$id]); run("UPDATE students SET activated_at=NULL WHERE id=?", [$id]);
+        log_act('student', $id, 'Dashboard locked until payment is confirmed'); flash('Dashboard locked. It unlocks again when you confirm a payment or approve the student.'); break;
     case 'delete_student':
         if (qv("SELECT COUNT(*) FROM payments WHERE student_id=? AND status='Confirmed'", [$id])) { flash('This student has confirmed payments. Set status to Withdrawn instead of deleting.', 'err'); break; }
         run("DELETE FROM students WHERE id=?", [$id]); run("DELETE FROM activity WHERE entity='student' AND entity_id=?", [$id]); flash('Student deleted.'); redirect('students.php');
@@ -143,8 +146,10 @@ admin_head($s['name'], 'students'); ?>
 <div class="card"><h3>Scholarship account</h3>
 <?php if ($s['password_hash']): ?><p class="muted small" style="margin-top:-6px">Student dashboard: <?= $s['activated_at'] ? '<b>unlocked</b> on ' . e(dt($s['activated_at'])) : '<b>locked</b> until the application fee is confirmed' ?><?= $s['last_login'] ? ' · last sign-in ' . e(dt($s['last_login'], 'd M Y, H:i')) : '' ?></p>
 <?php foreach ($ens as $en): ?><div class="mini-row"><span><b><?= e($en['ctitle']) ?></b> <?= badge($en['status'] === 'Pending' ? 'Awaiting fee' : $en['status']) ?><br><span class="muted small">Tutor: <?= e($en['tname'] ?: 'not assigned') ?><?= $en['started_at'] ? ' · started ' . e(dt($en['started_at'])) : '' ?></span></span><?php if (teach_level() !== ''): ?><a class="btn sm ghost" href="teach-student.php?e=<?= (int)$en['id'] ?>">Learning record</a><?php endif; ?></div><?php endforeach; ?>
-<?php if (!$s['activated_at'] && can('settings.manage')): ?><form method="post" data-confirm="Unlock this student's dashboard without a payment?" style="margin-top:12px"><?= csrf_field() ?><input type="hidden" name="action" value="learn_activate"><button class="btn sm dark">Unlock without payment (waive the fee)</button></form><?php endif; ?>
-<?php else: ?><p class="muted">This student has no sign-in yet (added by staff or enrolled before the student portal). They can apply at the website to create their account.</p><?php endif; ?></div>
+<?php if (!$s['activated_at'] && can('settings.manage')): ?><form method="post" data-confirm="Unlock this student's dashboard without a payment?" style="margin-top:12px"><?= csrf_field() ?><input type="hidden" name="action" value="learn_activate"><button class="btn sm dark">Approve &amp; unlock without payment</button></form><?php endif; ?>
+<?php endif; ?>
+<?php if ($s['activated_at'] && can('settings.manage')): ?><form method="post" data-confirm="Lock this student's dashboard until a payment is confirmed?" style="margin-top:12px"><?= csrf_field() ?><input type="hidden" name="action" value="learn_lock"><button class="btn sm danger">Lock dashboard (back to awaiting payment)</button></form><?php endif; ?>
+<?php if (!$s['password_hash']): ?><p class="muted">This student has no sign-in yet (added by staff or enrolled before the student portal). They can apply at the website to create their account.</p><?php endif; ?></div>
 <?php if ($canEdit): ?>
 <div class="grid g2" style="margin-bottom:18px">
 <form method="post" class="card" style="margin:0"><?= csrf_field() ?><input type="hidden" name="action" value="profile"><h3>Student profile</h3>

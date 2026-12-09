@@ -115,3 +115,12 @@ applicant portal where they tick them off or upload documents (offer letter, ID,
 applications, new hires and email log. Billing and Intake have no access.
 
 Tests: `node hr.js` (97 checks) after a fresh database.
+
+## Scholarship learning portal
+- **Flow:** public enrol form (`enroll.php`) creates the student + a Pending enrolment and signs them in. Until admin confirms the application-fee payment (Students → the student → Payments → Confirm) only the dashboard fee prompt and profile open. Confirming starts the 4-month clock (`started_at`), unlocks everything and emails the student.
+- **Settings (Super Admin):** Teaching & learning → Scholarship settings (application fee, bank details, unlock days, pass mark, cohort, open/closed); Certificates (wording, CEO name/title, signature image upload); Tutors & courses (which tutor teaches which course).
+- **Roles:** create staff with the `Tutor` or `Moderator` access level. Tutors see only their courses and assigned students; moderators view everything and edit schedules only; Super Admin does everything.
+- **Work:** tutors add assignments/assessments/projects/capstone (PDF, Doc, CSV…) per week; students download, upload back, tutor grades. Progress = graded weight; capstone submission = 100%; certificate issues once everything required is passed.
+- **Second course:** unlocks `unlock_days` (30) after payment confirmation; Super Admin can force open/hold per student.
+- **Certificates** are print / Save-as-PDF HTML with a public check at `verify.php?c=CERT-…`.
+- Uploads live in `data/uploads/` (web-blocked) and are served only via permission-checked scripts. Test emails once on the live host.

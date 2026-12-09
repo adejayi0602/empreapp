@@ -43,7 +43,7 @@ $ic = fn($n) => '<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use hre
       <?php endforeach; ?>
       <div><dt>Payment</dt><dd>Full or installments</dd></div>
     </dl>
-    <a class="btn btn-primary" href="enroll.php?c=<?= e($c['slug']) ?>">Enrol now <?= $ic('arrow') ?></a>
+    <a class="btn btn-primary" href="enroll.php?c=<?= e($c['slug']) ?>">Apply for the scholarship <?= $ic('arrow') ?></a>
     <p class="help">Questions? <a href="contact.php">Talk to us</a></p>
   </aside>
 </div></section>

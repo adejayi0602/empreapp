@@ -29,6 +29,14 @@ const UPLOAD_TYPES = [
     'png'  => ['image/png', "\x89PNG"],
     'jpg'  => ['image/jpeg', "\xFF\xD8\xFF"],
     'jpeg' => ['image/jpeg', "\xFF\xD8\xFF"],
+    // learning portal work files (not allowed for CVs: see CV_TYPES / DOC_TYPES)
+    'csv'  => ['text/csv', ''],
+    'txt'  => ['text/plain', ''],
+    'xls'  => ['application/vnd.ms-excel', "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"],
+    'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', "PK\x03\x04"],
+    'ppt'  => ['application/vnd.ms-powerpoint', "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"],
+    'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', "PK\x03\x04"],
+    'zip'  => ['application/zip', "PK\x03\x04"],
 ];
 const CV_TYPES = ['pdf', 'doc', 'docx'];
 const DOC_TYPES = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg'];
@@ -207,13 +215,13 @@ function delete_upload(?string $stored): void {
     if ($stored && preg_match('/^[a-f0-9]{32}\.[a-z]{3,4}$/', $stored)) @unlink(upload_dir() . '/' . $stored);
 }
 /** Stream a stored file to the browser as a download (callers must check permission first). */
-function send_stored_file(string $stored, string $downloadName): never {
+function send_stored_file(string $stored, string $downloadName, bool $inline = false): never {
     $p = upload_dir() . '/' . $stored;
     if (!preg_match('/^[a-f0-9]{32}\.[a-z]{3,4}$/', $stored) || !is_file($p)) { http_response_code(404); exit('File not found.'); }
     $ext = strtolower(pathinfo($stored, PATHINFO_EXTENSION));
     header('Content-Type: ' . (UPLOAD_TYPES[$ext][0] ?? 'application/octet-stream'));
     header('Content-Length: ' . filesize($p));
-    header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._ -]+/', '_', $downloadName) . '"');
+    header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . preg_replace('/[^A-Za-z0-9._ -]+/', '_', $downloadName) . '"');
     header('X-Content-Type-Options: nosniff'); header('Cache-Control: private, no-store');
     readfile($p); exit;
 }

@@ -120,6 +120,7 @@ function migrate(PDO $pdo): void {
     }
     careers_schema($pdo);
     hr_schema($pdo);
+    learn_schema($pdo);
     seo_schema($pdo);
 }
 
@@ -196,7 +197,7 @@ function lines(?string $t): array { return array_values(array_filter(array_map('
 
 /* ---------------------------------------------------------------- students */
 const SEXES = ['Male', 'Female', 'Prefer not to say'];
-const TITLES = ['CEO', 'CTO', 'CIO', 'Manager', 'Team Lead', 'Operation Lead', 'Operation', 'Sales', 'Facilitator'];
+const TITLES = ['CEO', 'CTO', 'CIO', 'Manager', 'Team Lead', 'Operation Lead', 'Operation', 'Sales', 'Facilitator', 'Tutor', 'Moderator'];
 const TASK_STATUSES = ['Not Assigned', 'In Progress', 'Completed'];
 const STUDENT_STATUSES = ['Applied', 'Under review', 'Approved', 'Enrolled', 'Completed', 'Withdrawn'];
 const PLANS = ['Not set', 'Full payment', 'Installments'];
@@ -213,7 +214,7 @@ function create_student(array $d): array {
     });
     log_act('student', $id, 'Application received for ' . $course['title'] . ' (' . $code . ')');
     // Every new student gets a starter task so nothing is missed. The Super Admin assigns it to a staff member.
-    create_task($id, 'Review application and prepare invoice', 'New enrolment for ' . $course['title'] . '. Verify the applicant details, confirm the fee, and prepare the invoice.', null, '', 'System');
+    if (empty($d['no_task'])) create_task($id, 'Review application and prepare invoice', 'New enrolment for ' . $course['title'] . '. Verify the applicant details, confirm the fee, and prepare the invoice.', null, '', 'System');
     return ['id' => $id, 'code' => $code, 'course' => $course];
 }
 
@@ -266,5 +267,6 @@ function admin_label(?int $id): string {
 require_once __DIR__ . '/services.php';
 require_once __DIR__ . '/careers.php';
 require_once __DIR__ . '/hr.php';
+require_once __DIR__ . '/learn.php';
 require_once __DIR__ . '/seo.php';
 seo_boot();

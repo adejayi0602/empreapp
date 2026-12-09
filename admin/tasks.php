@@ -1,6 +1,7 @@
 <?php
 require __DIR__ . '/../lib/admin_ui.php'; require_admin();
-$me = admin_user(); $all = can('tasks.viewall');
+$me = admin_user(); if (in_array($me['role'], ['tutor', 'moderator'], true)) redirect('teach.php');
+$all = can('tasks.viewall');
 $view = $_GET['view'] ?? 'mine';
 if (!$all) $view = 'mine';
 if (!in_array($view, ['mine', 'all', 'unassigned'], true)) $view = 'mine';

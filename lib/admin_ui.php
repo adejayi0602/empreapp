@@ -14,13 +14,17 @@ const ROLES = [
     'manager'     => ['label' => 'Level 1 · Administrator',     'desc' => 'Manage students, payments, contacts and courses. Can edit but can NOT delete anything.'],
     'billing'     => ['label' => 'Level 2 · Billing Officer',   'desc' => 'View students (read-only). Manage invoices, payments and receipts only. No creating/editing students, no deleting.'],
     'intake'      => ['label' => 'Level 3 · Intake Officer',    'desc' => 'Can only add new students. No billing and no other administration.'],
+    'moderator'   => ['label' => 'Moderator',                   'desc' => 'Sees every student and tutor dashboard and manages the class schedule for all courses. Cannot grade, change fees, approve, issue certificates or change settings.'],
+    'tutor'       => ['label' => 'Tutor',                       'desc' => 'Manages only the courses assigned to them: assessments, assignments, capstone, schedule and links, and grades only the students assigned to them.'],
 ];
 const ROLE_PERMS = [
     'super_admin' => ['*'],
     'manager'     => ['dashboard', 'contacts.view', 'contacts.edit', 'students.view', 'students.create', 'students.edit',
-                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'careers.view', 'careers.manage', 'seo.view', 'seo.pages'],
+                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'careers.view', 'careers.manage', 'seo.view', 'seo.pages', 'teach.view'],
     'billing'     => ['dashboard', 'students.view', 'billing.view', 'billing.manage', 'docs.view'],
     'intake'      => ['students.create'],
+    'moderator'   => ['teach.view', 'schedule.manage'],
+    'tutor'       => ['teach.own', 'schedule.manage'],
 ];
 /* Permissions only the Super Admin has (via '*'):
  *   contacts.delete · students.delete · courses.delete · billing.delete (delete invoice/payment)
@@ -49,6 +53,7 @@ function can(string $perm): bool {
 function is_super(): bool { return (admin_user()['role'] ?? '') === 'super_admin'; }
 function role_label(string $r): string { return ROLES[$r]['label'] ?? $r; }
 function home_page(): string {
+    if (in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) return 'teach.php';
     return can('dashboard') ? 'index.php' : (can('students.create') ? 'student-new.php' : 'tasks.php');
 }
 function require_admin(): void {
@@ -86,10 +91,23 @@ function admin_head(string $title, string $active = ''): void {
     $nav = [];
     if (can('dashboard'))     $nav['dashboard'] = ['index.php', 'Dashboard', 0];
     if (can('contacts.view')) $nav['contacts']  = ['contacts.php', 'Contacts', (int)qv("SELECT COUNT(*) FROM contacts WHERE status='New'")];
-    if (can('students.view')) $nav['students']  = ['students.php', 'Students', (int)qv("SELECT COUNT(*) FROM students WHERE status='Applied'")];
+    if (can('students.view')) $nav['students']  = ['students.php', 'Students', (int)qv("SELECT COUNT(*) FROM enrollments WHERE status='Pending'")];
     elseif (can('students.create')) $nav['studentnew'] = ['student-new.php', 'Add student', 0];
     if (can('courses.view'))  $nav['courses']   = ['courses.php', 'Courses', 0];
-    $nav['tasks'] = ['tasks.php', can('tasks.viewall') ? 'Tasks' : 'My tasks', $myOpen];
+    if (teach_level() !== '') {   // Teaching & learning: tutors and moderators live here; admins can reach it too
+        $own = teach_level() === 'own';
+        $nav['_ht'] = ['', 'Teaching & learning', -1];
+        $nav['teach'] = ['teach.php', $own ? 'My dashboard' : 'Teaching overview', 0];
+        $nav['teachstudents'] = ['teach-students.php', $own ? 'My students' : 'All students', 0];
+        $nav['teachsched'] = ['teach-schedule.php', 'Class schedule', 0];
+        if (is_super()) {
+            $nav['learnsettings'] = ['learning-settings.php', 'Scholarship settings', 0];
+            $nav['certs'] = ['certificates.php', 'Certificates', 0];
+            $nav['tutors'] = ['learning-tutors.php', 'Tutors & courses', 0];
+        }
+        if (!in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_hg'] = ['', 'Tasks & admin', -1];
+    }
+    if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['tasks'] = ['tasks.php', can('tasks.viewall') ? 'Tasks' : 'My tasks', $myOpen];
     if (can('careers.view')) {   // HR & Careers is grouped: Recruitment, Onboarding, Careers settings
         $nav['_h1'] = ['', 'HR & Careers · Recruitment', -1];
         $nav['hr'] = ['hr.php', 'HR overview', 0];

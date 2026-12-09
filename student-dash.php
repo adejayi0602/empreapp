@@ -10,9 +10,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $en && (int)$en['student_id'] === (
     csrf_check(); $a = post('action', 20); $back = 'student-dash.php?e=' . (int)$en['id'];
     if ($a === 'pay' && $en['status'] === 'Pending') {
         $inv = q1("SELECT * FROM invoices WHERE enrollment_id=? AND student_id=? AND kind='application_fee' AND status<>'Cancelled'", [$en['id'], $s['id']]);
-        $ref = line(post('reference', 100)); $paid = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('paid_on', 10)) ? post('paid_on', 10) : date('Y-m-d');
+        $ref = $s['student_code']; $paid = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('paid_on', 10)) ? post('paid_on', 10) : date('Y-m-d');
         if (!$inv) $errors['pay'] = 'No application fee is due for this course.';
-        elseif (mb_strlen($ref) < 3) $errors['pay'] = 'Enter the transfer reference or teller number from your payment.';
         elseif ((int)qv("SELECT COUNT(*) FROM payments WHERE invoice_id=? AND status='Pending' AND by_student=1", [$inv['id']])) $errors['pay'] = 'You have already submitted a payment. Our team is checking it.';
         elseif (throttled('pay:' . $s['id'], 5, 86400)) $errors['pay'] = 'Too many submissions today. Please contact us if you need help.';
         else {
@@ -23,9 +22,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $en && (int)$en['student_id'] === (
                 $bal = invoice_state($inv)['balance'];
                 run("INSERT INTO payments(student_id,invoice_id,amount,method,reference,paid_on,status,note,created_at,proof,proof_name,by_student) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)",
                     [$s['id'], $inv['id'], $bal, 'Bank transfer', $ref, $paid, 'Pending', 'Submitted by the student from the dashboard', now(), $file, $fname]);
-                log_act('student', (int)$s['id'], 'Student submitted a payment reference: ' . $ref);
+                log_act('student', (int)$s['id'], 'Student says they have paid (date ' . $paid . ')');
                 foreach (billing_staff_emails() as $to) send_mail($to, '💳 Payment submitted ' . $s['student_code'], "{$s['name']} ({$s['student_code']}) says they have paid " . money($bal) . ".\nReference: $ref\n\nOpen Admin > Students > {$s['student_code']} to check your bank account and confirm the payment. Confirming it unlocks the student's dashboard.", $s['email']);
-                flash('Thank you. Your payment is waiting for confirmation. We will email you as soon as it is confirmed.'); redirect($back);
+                flash('Thank you. We have been notified and will confirm your payment shortly. For faster approval, tap “Share on WhatsApp” below and send your proof.'); redirect($back);
             }
         }
     }
@@ -52,8 +51,8 @@ if (!$en): ?>
     $st = $inv ? invoice_state($inv) : null;
     $subs = q("SELECT * FROM payments WHERE invoice_id=? AND by_student=1 ORDER BY id DESC", [$inv['id'] ?? 0]);
     $awaiting = (bool)array_filter($subs, fn($p) => $p['status'] === 'Pending');
-    $lastRef = $subs ? $subs[0]['reference'] : '';
-    $waMsg = "Hello Empre Technologies, I am {$s['name']} ({$s['student_code']}). " . ($inv ? 'I have paid the application fee of ' . money($inv['amount']) . ' for ' . $en['ctitle'] . ($lastRef ? '. Payment reference: ' . $lastRef : '') . '. Please confirm my payment.' : 'Please approve my application for ' . $en['ctitle'] . '.');
+    $lastPaid = $subs ? $subs[0]['paid_on'] : '';
+    $waMsg = "Hello Empre Technologies, I am {$s['name']} ({$s['student_code']}). " . ($inv ? 'I have paid the application fee of ' . money($inv['amount']) . ' for ' . $en['ctitle'] . ($lastPaid ? ' on ' . date('j M Y', strtotime($lastPaid)) : '') . '. Please confirm my payment.' : 'Please approve my application for ' . $en['ctitle'] . '.');
     $waUrl = wa_link($waMsg);
 ?>
   <div class="sd-lock"><b>Your <?= e($en['ctitle']) ?> dashboard is locked.</b> <?= $inv ? 'Pay the application fee and our team will confirm it to unlock your classes, assignments, community and certificate.' : 'Our team will review and approve your application to unlock your classes, assignments, community and certificate.' ?> Your profile is open now.</div>
@@ -75,12 +74,11 @@ if (!$en): ?>
       <?php if ($awaiting): ?><div class="alert ok">Your payment has been submitted and is waiting for confirmation. This page unlocks as soon as our team confirms it.</div><?php endif; ?>
       <?php if ($inv && !$awaiting): ?>
       <form method="post" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="pay"><input type="hidden" name="e" value="<?= (int)$en['id'] ?>">
-        <div class="field"><label for="reference">Transfer reference or teller number</label><input id="reference" name="reference" required maxlength="100"></div>
-        <div class="field"><label for="paid_on">Date you paid</label><input id="paid_on" name="paid_on" type="date" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></div>
+        <div class="field"><label for="paid_on">Date you made the payment</label><input id="paid_on" name="paid_on" type="date" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></div>
         <div class="field"><label for="proof">Proof of payment (optional)</label><input id="proof" name="proof" type="file" accept=".pdf,.png,.jpg,.jpeg"><span class="count">PDF, PNG or JPG, up to <?= e(upload_limit_label()) ?></span></div>
-        <button class="btn btn-primary" type="submit">Submit payment</button>
+        <button class="btn btn-primary" type="submit">✅ I have made the payment</button>
       </form><?php endif; ?>
-      <?php if ($subs): ?><h4 style="margin-top:20px">Your submissions</h4><?php foreach ($subs as $p): ?><div class="sd-row"><span><b><?= e($p['reference']) ?></b><br><small class="muted"><?= e(dt($p['created_at'], 'd M Y, H:i')) ?></small></span><span class="sd-pill <?= $p['status'] === 'Rejected' ? 'bad' : 'warn' ?>"><?= e($p['status'] === 'Pending' ? 'Waiting for confirmation' : $p['status']) ?></span></div><?php endforeach; endif; ?>
+      <?php if ($subs): ?><h4 style="margin-top:20px">Your submissions</h4><?php foreach ($subs as $p): ?><div class="sd-row"><span><b>Paid on <?= e(dt($p['paid_on'])) ?></b><br><small class="muted">Reported <?= e(dt($p['created_at'], 'd M Y, H:i')) ?></small></span><span class="sd-pill <?= $p['status'] === 'Rejected' ? 'bad' : 'warn' ?>"><?= e($p['status'] === 'Pending' ? 'Waiting for confirmation' : $p['status']) ?></span></div><?php endforeach; endif; ?>
       <?php if ($waUrl): ?><div class="sd-wa"><b>⚡ Faster approval:</b> after paying, send your proof of payment to us on WhatsApp.<br><a class="btn btn-wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener">💬 Share on WhatsApp</a></div><?php endif; ?>
     </div><?php endif; ?>
   </div>

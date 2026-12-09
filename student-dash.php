@@ -104,6 +104,15 @@ if (!$en): ?>
     <?php else: ?><p class="muted small">The certificate unlocks when every required assignment and your capstone project have been graded and passed (pass mark <?= (int)$pr['pass_mark'] ?>%).</p><?php endif; ?>
   </div>
 
+  <?php $cv = cm_viewer(); if ($cv && $cv['t'] === 's'): $anl = array_slice(ann_for($cv, 3), 0, 3); $anN = ann_unread($cv); ?>
+  <div class="sd-grid">
+    <div class="sd-card"><h2>📣 Latest announcements<?= $anN ? ' <span class="cm-dot">' . $anN . ' new</span>' : '' ?></h2>
+      <?php foreach ($anl as $a): ?><div class="sd-row"><span><b><?= e($a['title']) ?></b><br><small class="muted"><?= e(dt($a['created_at'], 'D j M')) ?> · <?= e(ann_audience_label($a)) ?></small></span></div><?php endforeach;
+      if (!$anl): ?><p class="muted">No announcements yet. 📭</p><?php endif; ?><p><a class="btn sm btn-outline-dark" href="announcements.php">See all announcements</a></p></div>
+    <div class="sd-card cm-promo"><h2>💬 Empre Acad Community</h2><p>Ask questions, share wins and meet other students in your course room. 🚀</p><p><a class="btn btn-primary" href="community.php">Join the conversation</a></p></div>
+  </div>
+  <?php endif; ?>
+
   <div class="sd-grid">
     <div class="sd-card"><h2>Upcoming classes</h2>
       <?php foreach ($sched as $c): ?><div class="sd-row"><span><b><?= e($c['title']) ?></b><br><small class="muted"><?= e(date('D j M, g:i A', strtotime($c['starts_at']))) ?> · <?= (int)$c['minutes'] ?> min<?= $c['notes'] ? ' · ' . e($c['notes']) : '' ?></small></span><?= $c['link'] ? '<a class="btn btn-primary sm" href="' . e($c['link']) . '" target="_blank" rel="noopener">Join class</a>' : '<span class="muted small">Link coming</span>' ?></div><?php endforeach;

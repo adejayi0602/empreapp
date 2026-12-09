@@ -100,6 +100,9 @@ function admin_head(string $title, string $active = ''): void {
         $nav['teach'] = ['teach.php', $own ? 'My dashboard' : 'Teaching overview', 0];
         $nav['teachstudents'] = ['teach-students.php', $own ? 'My students' : 'All students', 0];
         $nav['teachsched'] = ['teach-schedule.php', 'Class schedule', 0];
+        $nav['announce'] = ['announcements.php', '📣 Announcements', 0];
+        $nav['cm'] = ['../community.php', '💬 Community', 0];
+        if (in_array(admin_user()['role'] ?? '', ['super_admin', 'moderator'], true)) $nav['cmmanage'] = ['community.php', 'Community & channels', 0];
         if (is_super()) {
             $nav['learnsettings'] = ['learning-settings.php', 'Scholarship settings', 0];
             $nav['certs'] = ['certificates.php', 'Certificates', 0];

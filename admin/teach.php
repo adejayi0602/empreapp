@@ -30,6 +30,11 @@ admin_head($own ? 'My tutor dashboard' : 'Teaching overview', 'teach'); ?>
 <?php foreach ($queue as $x): ?><tr><td><b><?= e($x['name']) ?></b><br><span class="muted small"><?= e($x['ctitle']) ?></span></td><td><?= e($x['wtitle']) ?><br><span class="muted small"><?= e(WORK_KINDS[$x['kind']] ?? '') ?></span></td><td class="muted small"><?= e(ago($x['submitted_at'])) ?></td>
 <td class="num"><a class="btn sm" href="teach-work.php?id=<?= (int)$x['work_item_id'] ?>#s<?= (int)$x['id'] ?>"><?= $lvl === 'view' ? 'View' : 'Grade' ?></a></td></tr><?php endforeach; ?></tbody></table></div>
 <?php else: ?><p class="muted">Nothing waiting. New submissions appear here.</p><?php endif; ?></div>
+<?php $cvv = cm_viewer(); if ($cvv) { $anT = array_slice(ann_for($cvv, 3), 0, 3); ?>
+<div class="card"><h3>📣 Latest announcements <?= ann_unread($cvv) ? '<span class="badge">' . ann_unread($cvv) . ' new</span>' : '' ?></h3>
+<?php foreach ($anT as $a): ?><div class="mini-row"><span><b><?= e($a['title']) ?></b><br><span class="muted small"><?= e(dt($a['created_at'], 'D j M')) ?> · <?= e(ann_audience_label($a)) ?></span></span></div><?php endforeach; if (!$anT) echo '<p class="muted">No announcements yet.</p>'; ?>
+<p style="margin-top:10px"><a class="btn sm ghost" href="announcements.php">Post or manage</a> <a class="btn sm" href="../community.php">💬 Open the community</a></p></div>
+<?php } ?>
 <div class="card"><h3>Upcoming classes</h3>
 <?php foreach ($next as $c): ?><div class="mini-row"><span><b><?= e($c['title']) ?></b><br><span class="muted small"><?= e($c['ctitle']) ?> · <?= e(date('D j M, g:i A', strtotime($c['starts_at']))) ?></span></span></div><?php endforeach; if (!$next) echo '<p class="muted">No classes scheduled.</p>'; ?>
 <p><a class="btn sm ghost" href="teach-schedule.php">Open the class schedule</a></p></div>

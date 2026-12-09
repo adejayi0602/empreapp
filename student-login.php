@@ -2,7 +2,7 @@
 require __DIR__ . '/lib/bootstrap.php';
 $title = 'Student sign in | Empre Technologies'; $desc = 'Sign in to your Empre Technologies student dashboard.'; $active = 'training.php';
 if (student_user()) redirect('student-dash.php');
-$error = ''; $email = '';
+$error = ''; $email = $_SESSION['welcome']['email'] ?? '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $email = line(post('email', 150)); $pw = (string)($_POST['password'] ?? '');

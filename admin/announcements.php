@@ -1,0 +1,33 @@
+<?php
+require __DIR__ . '/../lib/admin_ui.php'; require_admin(); require_teach();
+$me = admin_user(); $cids = my_course_ids(); $isTutor = teach_level() === 'own';
+$courses = $cids ? q("SELECT id,title FROM courses WHERE id IN (" . implode(',', $cids) . ") ORDER BY sort,title") : [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check(); $a = post('action', 10);
+    if ($a === 'delete') {
+        $r = q1("SELECT * FROM announcements WHERE id=?", [(int)post('id')]);
+        if ($r && (!$isTutor || (int)$r['author_id'] === (int)$me['id'])) { run("DELETE FROM posts WHERE ann_id=?", [$r['id']]); run("DELETE FROM ann_reads WHERE ann_id=?", [$r['id']]); run("DELETE FROM announcements WHERE id=?", [$r['id']]); flash('Announcement deleted.'); }
+        redirect('announcements.php');
+    }
+    $t = line(post('title', 120)); $b = trim(post('body', 3000)); $aud = post('audience', 10); $cid = (int)post('course_id') ?: null;
+    if ($isTutor) $aud = 'course';
+    if (!in_array($aud, ['all', 'students', 'tutors', 'course'], true)) $aud = 'all';
+    if ($aud === 'course' && (!$cid || !in_array($cid, $cids, true))) flash('Choose one of your courses for this announcement.', 'err');
+    elseif (mb_strlen($t) < 3 || mb_strlen($b) < 3) flash('Add a title and a message.', 'err');
+    else { ann_create((int)$me['id'], $t, $b, $aud, $aud === 'course' ? $cid : null, post('pinned', 1) === '1', post('email', 1) === '1'); flash('Announcement posted. Students and tutors can see it now. 📣'); redirect('announcements.php'); }
+}
+$rows = q("SELECT a.*, c.title ctitle FROM announcements a LEFT JOIN courses c ON c.id=a.course_id " . ($isTutor ? "WHERE a.author_id=" . (int)$me['id'] : '') . " ORDER BY a.id DESC LIMIT 60");
+admin_head('Announcements', 'announce'); ?>
+<form method="post" class="card"><?= csrf_field() ?><h3>📣 New announcement</h3>
+  <div class="f"><label>Title</label><input name="title" maxlength="120" required placeholder="e.g. Week 3 class moved to Saturday"></div>
+  <div class="f"><label>Message</label><textarea name="body" maxlength="3000" style="min-height:110px" required></textarea></div>
+  <div class="row"><div class="f"><label>Who should see it?</label><select name="audience" id="aud"><?php if (!$isTutor): ?><option value="all">🌍 Everyone (students and tutors)</option><option value="students">🎓 All students</option><option value="tutors">🧑‍🏫 Tutors only</option><?php endif; ?><option value="course">📚 One course only</option></select></div>
+    <div class="f"><label>Course (for “one course only”)</label><select name="course_id"><option value="">Choose…</option><?php foreach ($courses as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['title']) ?></option><?php endforeach; ?></select></div></div>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:6px"><input type="checkbox" name="pinned" value="1" style="width:auto"> 📌 Pin to the top</label>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:14px"><input type="checkbox" name="email" value="1" style="width:auto"> ✉️ Also email it to the audience</label>
+  <button class="btn">Post announcement</button> <a class="btn ghost" href="../announcements.php" target="_blank">See how students see it ↗</a></form>
+<div class="card"><h3>Posted announcements</h3><div class="tw"><table><thead><tr><th>When</th><th>Title</th><th>Audience</th><th></th></tr></thead><tbody>
+<?php foreach ($rows as $r): ?><tr><td class="small muted"><?= e(dt($r['created_at'], 'd M Y, H:i')) ?></td><td><b><?= e($r['title']) ?></b><?= $r['pinned'] ? ' 📌' : '' ?><br><span class="muted small"><?= e(mb_strimwidth((string)$r['body'], 0, 110, '…')) ?></span></td><td class="small"><?= e(ann_audience_label($r)) ?></td>
+<td class="num"><?php if (!$isTutor || (int)$r['author_id'] === (int)$me['id']): ?><form method="post" data-confirm="Delete this announcement?"><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><button class="btn sm danger">Delete</button></form><?php endif; ?></td></tr>
+<?php endforeach; if (!$rows) echo '<tr><td colspan="4" class="muted">Nothing posted yet.</td></tr>'; ?></tbody></table></div></div>
+<?php admin_foot();

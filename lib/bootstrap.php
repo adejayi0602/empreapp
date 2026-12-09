@@ -120,7 +120,7 @@ function migrate(PDO $pdo): void {
     }
     careers_schema($pdo);
     hr_schema($pdo);
-    learn_schema($pdo);
+    learn_schema($pdo); community_schema($pdo);
     seo_schema($pdo);
 }
 
@@ -268,5 +268,6 @@ require_once __DIR__ . '/services.php';
 require_once __DIR__ . '/careers.php';
 require_once __DIR__ . '/hr.php';
 require_once __DIR__ . '/learn.php';
+require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/seo.php';
 seo_boot();

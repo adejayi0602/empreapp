@@ -340,7 +340,7 @@ function student_photo_html(array $s, int $size = 64): string {
 }
 function student_bar(array $s, string $active): void {
     $on = (bool)$s['activated_at'];
-    $tabs = ['student-dash.php' => ['Overview', true], 'student-work.php' => ['Assignments', $on], 'student-courses.php' => ['Courses', $on], 'student-profile.php' => ['My profile', true]];
+    $tabs = ['student-dash.php' => ['Overview', true], 'student-work.php' => ['Assignments', $on], 'student-courses.php' => ['Courses', $on], 'community.php' => ['💬 Community', $on], 'student-profile.php' => ['My profile', true]];
     echo '<section class="sd-top"><div class="container"><div class="sd-id">' . student_photo_html($s, 64) . '<div><h1>' . e($s['name']) . '</h1><p><b>' . e($s['student_code']) . '</b> · ' .
         ($on ? '<span class="sd-pill ok">Account active</span>' : '<span class="sd-pill warn">Payment needed</span>') . '</p></div>
       <a class="sd-out" href="student-logout.php">Sign out</a></div><nav class="sd-tabs" aria-label="Student dashboard">';

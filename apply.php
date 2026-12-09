@@ -12,7 +12,7 @@ if ($open && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) { $errors['form'] = 'Your file is larger than this server allows (maximum ' . upload_limit_label() . '). Please choose a smaller file.'; }
     else {
         csrf_check();
-        if (post('company_site') !== '') redirect('careers.php');
+        if (post('hp_extra_notes') !== '') $errors['form'] = 'We could not submit this form. If your browser filled in a hidden field, please refresh the page and try again.';
         foreach (['name', 'phone', 'linkedin', 'portfolio', 'location', 'expected_pay', 'available_from'] as $k) $v[$k] = line(post($k, 250));
         if (!$me) $v['email'] = line(post('email', 150));
         $v['cover_letter'] = post('cover_letter', 3500); $v['answer'] = post('answer', 2500);
@@ -111,7 +111,7 @@ $lim = upload_limit_label();
       </div>
       <?php else: ?><p class="muted small">You are signed in as <b><?= e($me['email']) ?></b>. This application will be added to your portal.</p><?php endif; ?>
       <div class="field<?= isset($errors['consent']) ? ' bad' : '' ?>"><label class="check"><input type="checkbox" name="consent" value="1" <?= !empty($_POST['consent']) ? 'checked' : '' ?>> <span>I confirm the information above is accurate and I agree that Empre Technologies may store and process it for recruitment.</span></label><?= $err('consent') ?></div>
-      <div class="hp" aria-hidden="true"><label>Leave empty <input type="text" name="company_site" tabindex="-1" autocomplete="off"></label></div>
+      <div class="hp" aria-hidden="true"><label>Leave empty <input type="text" name="hp_extra_notes" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label></div>
       <button class="btn btn-primary" type="submit">Submit application <?= svg_icon('arrow') ?></button>
     </form>
   </div>

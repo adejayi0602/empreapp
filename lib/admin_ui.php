@@ -121,6 +121,7 @@ function admin_head(string $title, string $active = ''): void {
     if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['tasks'] = ['tasks.php', can('tasks.viewall') ? 'Tasks' : 'My tasks', $myOpen];
     if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_h4'] = ['', 'Website & system', -1];
     if (can('assess.manage')) $nav['maillog'] = ['maillog.php', 'Email log', 0];
+    if (can('settings.manage')) $nav['emailset'] = ['email-settings.php', 'Email settings', 0];
     if (can('seo.view')) $nav['seo'] = ['seo.php', 'SEO & Visibility', 0];
     if (can('services.manage')) $nav['services'] = ['services.php', 'Services', 0];
     if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', 0];

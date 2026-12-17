@@ -31,6 +31,7 @@ $subj = $tab === 'waitlist' ? "m.subject LIKE '%waitlist%'" : "m.subject LIKE 'C
 $sel = "SELECT a.id,a.code,a.name,a.email,a.phone,a.status,a.token_expires,a.invited_at,a.waitlisted_at,a.invites,a.link_opened_at,c.title ctitle,
  (SELECT status FROM mail_log m WHERE lower(m.to_email)=lower(a.email) AND m.template='scholarship' AND $subj ORDER BY m.id DESC LIMIT 1) mstatus,
  (SELECT created_at FROM mail_log m WHERE lower(m.to_email)=lower(a.email) AND m.template='scholarship' AND $subj ORDER BY m.id DESC LIMIT 1) msent,
+ (SELECT error FROM mail_log m WHERE lower(m.to_email)=lower(a.email) AND m.template='scholarship' AND $subj ORDER BY m.id DESC LIMIT 1) merror,
  (SELECT COUNT(*) FROM mail_log m WHERE lower(m.to_email)=lower(a.email) AND m.template='scholarship' AND $subj) mcount
  FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE $cond";
 $all = q($sel . " ORDER BY COALESCE(a.invited_at, a.waitlisted_at) DESC LIMIT 800");
@@ -38,7 +39,7 @@ function mail_state(array $r): array {   // [key, badge class, label, note]
     if ($r['status'] === 'Enrolled') return ['confirmed', 'b-active', 'Delivered ✓', 'Enrolled, so the email arrived'];
     if ($r['link_opened_at']) return ['confirmed', 'b-active', 'Delivered ✓', 'Opened the link ' . ago($r['link_opened_at'])];
     if (!$r['mstatus']) return ['noproof', 'b-pending', 'Not logged', 'Sent before the email log existed. Resend to be sure.'];
-    if ($r['mstatus'] === 'failed') return ['failed', 'b-cancelled', 'Failed', 'The mail server refused it. Resend.'];
+    if ($r['mstatus'] === 'failed') return ['failed', 'b-cancelled', 'Failed', ($r['merror'] ?: 'The mail server refused it.') . ' Fix it in Email settings, then resend.'];
     return ['noproof', 'b-pending', 'Sent, not confirmed', 'Handed to the mail server ' . ago((string)$r['msent']) . '. No click on the link yet.'];
 }
 $rows = []; $cnt = ['confirmed' => 0, 'noproof' => 0, 'failed' => 0];

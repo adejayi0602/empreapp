@@ -168,9 +168,9 @@ function log_act(string $entity, int $id, string $text): void {
     run("INSERT INTO activity(entity,entity_id,text,admin,created_at) VALUES(?,?,?,?,?)", [$entity, $id, $text, $_SESSION['admin']['name'] ?? 'System', now()]);
 }
 function send_mail(string $to, string $subject, string $body, ?string $replyTo = null): bool {
-    $h = ['From' => 'Empre Technologies <' . FROM_EMAIL . '>', 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8'];
+    $h = ['From' => 'Empre Technologies <' . mail_from_addr() . '>', 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8'];
     if ($replyTo) $h['Reply-To'] = line($replyTo);
-    return @mail($to, '=?UTF-8?B?' . base64_encode(line($subject)) . '?=', $body, $h);
+    return mail_deliver($to, '=?UTF-8?B?' . base64_encode(line($subject)) . '?=', $body, $h);
 }
 /** Next sequential code such as EMP-2026-0001 */
 function next_code(string $prefix, string $table, string $col): string {
@@ -265,6 +265,7 @@ function admin_label(?int $id): string {
 
 require_once __DIR__ . '/services.php';
 require_once __DIR__ . '/common.php';
+require_once __DIR__ . '/smtp.php';
 require_once __DIR__ . '/learn.php';
 require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/scholarship.php';

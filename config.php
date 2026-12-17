@@ -22,6 +22,7 @@ const DEFAULT_SETTINGS = [
     'bank_name'      => '',
     'account_name'   => 'Empre Technologies Ltd',
     'account_number' => '',
+    'smtp_host' => '', 'smtp_port' => '587', 'smtp_secure' => 'tls', 'smtp_user' => '', 'smtp_pass' => '', 'smtp_from' => '',
     'invoice_note'   => 'Please use your Student ID as the payment reference and send proof of payment to our email.',
 ];
 

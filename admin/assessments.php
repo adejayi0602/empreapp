@@ -37,8 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $rows = q("SELECT a.*, c.title ctitle, $cut cut FROM sch_applicants a JOIN courses c ON c.id=a.course_id" . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . " ORDER BY (a.score IS NULL), a.score DESC, a.id DESC LIMIT 600", $p);
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="scholarship-applicants-' . date('Y-m-d') . '.csv"');
-    $o = fopen('php://output', 'w'); fputcsv($o, ['Application no.', 'Name', 'Email', 'Phone', 'Course', 'Age', 'Sex', 'Location', 'Score %', 'Cut-off %', 'Status', 'Applied', 'Late registration']);
-    foreach ($rows as $r) fputcsv($o, [$r['code'], $r['name'], $r['email'], $r['phone'], $r['ctitle'], $r['age'], $r['sex'], $r['location'], $r['score'], $r['cut'], $r['status'], $r['applied_at'], $r['late'] ? 'yes' : '']);
+    $o = fopen('php://output', 'w'); fputcsv($o, ['Application no.', 'Name', 'Email', 'Phone', 'Course', 'Age', 'Sex', 'Location', 'Score %', 'Cut-off %', 'Status', 'Applied', 'Late registration', 'Referred by']);
+    foreach ($rows as $r) fputcsv($o, [$r['code'], $r['name'], $r['email'], $r['phone'], $r['ctitle'], $r['age'], $r['sex'], $r['location'], $r['score'], $r['cut'], $r['status'], $r['applied_at'], $r['late'] ? 'yes' : '', $r['referrer_name'] ?? '']);
     exit;
 }
 $tot = sch_count_applicants(); $cap = (int)sch('apply_cap');
@@ -60,7 +60,7 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <select name="status"><option value="">Any status</option><?php foreach ($STAT as $s): ?><option <?= $fs === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
 <select name="result"><option value="">Any score</option><option value="above" <?= $fr === 'above' ? 'selected' : '' ?>>At or above cut-off</option><option value="below" <?= $fr === 'below' ? 'selected' : '' ?>>Below cut-off</option></select>
 <input type="date" name="from" value="<?= e($fa) ?>" title="Applied from"><input type="date" name="to" value="<?= e($fb) ?>" title="Applied to">
-<button class="btn dark">Filter</button><a class="btn ghost" href="?<?= e($qs . ($qs ? '&' : '')) ?>export=csv">Export CSV</a><a class="btn ghost" href="assessment-emails.php">📧 Emails sent &amp; delivery</a></form>
+<button class="btn dark">Filter</button><a class="btn ghost" href="?<?= e($qs . ($qs ? '&' : '')) ?>export=csv">Export CSV</a><a class="btn ghost" href="assessment-emails.php">📧 Emails sent &amp; delivery</a><a class="btn ghost" href="assessment-feedback.php">💬 Feedback &amp; referrals</a></form>
 <form method="post" id="bulk" class="card"><?= csrf_field() ?>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
 <b>With selected:</b>
@@ -74,7 +74,7 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <div class="tw"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>Applicant</th><th>Course</th><th class="num">Score</th><th>Result</th><th>Status</th><th>Applied</th><th></th></tr></thead><tbody>
 <?php foreach ($rows as $r): $has = $r['score'] !== null; $pass = $has && (float)$r['score'] >= (int)$r['cut']; ?><tr>
 <td><input type="checkbox" name="ids[]" value="<?= $r['id'] ?>" class="pick"></td>
-<td><a href="assessment-view.php?id=<?= $r['id'] ?>"><b><?= e($r['name']) ?></b></a><?= $r['late'] ? ' <span class="b b-pending">late</span>' : '' ?><br><span class="muted small"><?= e($r['code']) ?> · <?= e($r['email']) ?> · <?= e($r['phone']) ?></span></td>
+<td><a href="assessment-view.php?id=<?= $r['id'] ?>"><b><?= e($r['name']) ?></b></a><?= $r['late'] ? ' <span class="b b-pending">late</span>' : '' ?><br><span class="muted small"><?= e($r['code']) ?> · <?= e($r['email']) ?> · <?= e($r['phone']) ?><?= !empty($r['referred']) ? '<br>🤝 Referred by ' . e((string)$r['referrer_name']) : '' ?></span></td>
 <td><?= e($r['ctitle']) ?></td>
 <td class="num"><?= $has ? '<b>' . e(rtrim(rtrim(number_format((float)$r['score'], 1), '0'), '.')) . '%</b><br><span class="muted small">' . (int)$r['correct'] . '/' . (int)$r['total'] . '</span>' : '—' ?></td>
 <td><?= $has ? ($pass ? '<span class="b b-active">Above ' . (int)$r['cut'] . '%</span>' : '<span class="b b-cancelled">Below ' . (int)$r['cut'] . '%</span>') : '<span class="muted small">no score</span>' ?></td>

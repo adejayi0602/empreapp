@@ -3,7 +3,7 @@ require __DIR__ . '/lib/bootstrap.php';
 $title = 'Apply for the Empre Scholarship | Empre Technologies Academy'; $desc = 'Apply for the fully funded Empre Technologies Academy scholarship, then take a short assessment.'; $active = 'training.php';
 $courses = array_values(array_filter(active_courses(), fn($c) => course_route($c) === 'scholarship')); $pre = course_by_slug((string)($_GET['c'] ?? ''));
 if ($pre && course_route($pre) !== 'scholarship') $pre = null;   // a course that is not on the scholarship is enrolled normally from its own page
-$errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => ''];
+$errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => '', 'referred' => '', 'referrer_name' => ''];
 $win = sch_window(); $accepting = in_array($win['state'], ['open', 'late'], true) && (bool)$courses;
 if (!$courses && in_array($win['state'], ['open', 'late', 'before'], true)) $win = ['state' => 'off', 'msg' => 'No course is open for scholarship applications right now. Please check back soon, or enrol directly in a course.'];
 
@@ -23,6 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$course) $errors['course_id'] = 'Please select a course.';
     if (!filter_var($v['email'], FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Enter a valid email address.';
     if (!preg_match('/^\+?[0-9][0-9 \-()]{6,18}$/', $v['phone'])) $errors['phone'] = 'Enter a valid phone number.';
+    if (!in_array($v['referred'], ['yes', 'no'], true)) $errors['referred'] = 'Please tell us whether someone referred you.';
+    elseif ($v['referred'] === 'yes' && mb_strlen($v['referrer_name']) < 2) $errors['referrer_name'] = 'Please enter the name of the person who referred you.';
     if (post('laptop') !== '1') $errors['laptop'] = 'You need a working laptop or computer to take part.';
     if (post('internet') !== '1') $errors['internet'] = 'You need reliable internet access to take part.';
     if (post('consent') !== '1') $errors['consent'] = 'Please agree to the scholarship terms and privacy notice to apply.';
@@ -79,6 +81,12 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
         <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" value="<?= e($v['email']) ?>" autocomplete="email" required><?= $err('email') ?></div>
         <div class="field"><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" value="<?= e($v['phone']) ?>" autocomplete="tel" placeholder="+234…" required><?= $err('phone') ?></div>
       </div>
+      <div class="field"><label>Were you referred by someone?</label>
+        <div class="radio-row" style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0">
+          <label><input type="radio" name="referred" value="yes" <?= $v['referred'] === 'yes' ? 'checked' : '' ?> required> Yes</label>
+          <label><input type="radio" name="referred" value="no" <?= $v['referred'] === 'no' ? 'checked' : '' ?>> No</label></div><?= $err('referred') ?></div>
+      <div class="field" id="refWrap" style="<?= $v['referred'] === 'yes' ? '' : 'display:none' ?>"><label for="referrer_name">Name of the person who referred you</label><input id="referrer_name" name="referrer_name" value="<?= e($v['referrer_name']) ?>" maxlength="120" placeholder="Their full name" autocomplete="off"><?= $err('referrer_name') ?></div>
+      <script>(function(){var w=document.getElementById('refWrap'),i=document.getElementById('referrer_name');document.querySelectorAll('input[name=referred]').forEach(function(r){r.addEventListener('change',function(){var y=r.value==='yes'&&r.checked;if(r.checked){w.style.display=y?'':'none';if(y)i.focus()}})})})();</script>
       <div class="as-confirm"><b>Before you apply, please confirm</b>
         <label><input type="checkbox" name="laptop" value="1" <?= post('laptop') === '1' ? 'checked' : '' ?>> I have a working laptop or computer for the classes</label><?= $err('laptop') ?>
         <label><input type="checkbox" name="internet" value="1" <?= post('internet') === '1' ? 'checked' : '' ?>> I have reliable internet access for live online classes</label><?= $err('internet') ?>

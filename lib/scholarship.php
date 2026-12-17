@@ -26,6 +26,7 @@ function scholarship_schema(PDO $pdo): void {
     CREATE TABLE IF NOT EXISTS sch_questions(id INTEGER PRIMARY KEY AUTOINCREMENT, course_id INTEGER, section TEXT, question TEXT, a TEXT, b TEXT, c TEXT, d TEXT, correct TEXT, active INTEGER DEFAULT 1, sort INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS sch_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT, applicant_id INTEGER, started_at TEXT, deadline TEXT, submitted_at TEXT, qids TEXT, answers TEXT DEFAULT '{}',
       correct INTEGER, total INTEGER, pct REAL, status TEXT DEFAULT 'In progress');
+    CREATE TABLE IF NOT EXISTS sch_feedback(id INTEGER PRIMARY KEY AUTOINCREMENT, applicant_id INTEGER UNIQUE, data TEXT, created_at TEXT);
     CREATE TABLE IF NOT EXISTS sch_tickets(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, applicant_id INTEGER, name TEXT, email TEXT, phone TEXT, kind TEXT, message TEXT,
       status TEXT DEFAULT 'Open', assigned_to INTEGER, reply TEXT DEFAULT '', created_at TEXT, updated_at TEXT);
     ");
@@ -39,7 +40,7 @@ function scholarship_schema(PDO $pdo): void {
         $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('enrol_override_migrated','1')");
     }
     learn_add_cols($pdo, 'sch_questions', ['level' => "TEXT DEFAULT 'beginner'", 'scenario' => 'INTEGER DEFAULT 0']);
-    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT']);
+    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT', 'referred' => 'INTEGER DEFAULT 0', 'referrer_name' => 'TEXT']);
     learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
         $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort) VALUES(NULL,?,?,?,?,?,?,?,1,?)");
@@ -59,6 +60,38 @@ function scholarship_schema(PDO $pdo): void {
         }
         $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank2','1') ON CONFLICT(k) DO UPDATE SET v='1'");
     }
+}
+
+/* ---------- end-of-assessment feedback (all optional) ---------- */
+const SCH_FB = [
+    'difficulty' => ['How did you find the questions?', 'single', ['Too easy', 'About right', 'A bit challenging but fair', 'Too hard']],
+    'clarity'    => ['How clear were the questions and instructions?', 'scale', ['1 = confusing', '5 = very clear']],
+    'time_fit'   => ['Was the time enough?', 'single', ['Not enough time', 'About right', 'More than enough']],
+    'platform'   => ['How was the assessment page on your device?', 'single', ['Smooth, no problems', 'Small problems', 'Big problems']],
+    'reasons'    => ['Why are you interested in the scholarship? (pick any)', 'multi', ['Learn a new skill', 'Start a career in tech', 'Switch careers', 'Start earning', 'Improve my current job', 'Build my own business']],
+    'comfort'    => ['How comfortable and confident do you feel about starting this programme?', 'scale', ['1 = not yet', '5 = very']],
+    'support'    => ['What would make you feel most supported? (pick any)', 'multi', ['A mentor or tutor I can ask', 'A friendly WhatsApp community', 'Flexible class times', 'Help with data or equipment', 'Career guidance', 'Practical projects']],
+    'recommend'  => ['How likely are you to recommend the Empre Technologies Scholarship to a friend?', 'nps', ['0 = not likely', '10 = very likely']],
+    'improve'    => ['What is one thing we could do better?', 'text', []],
+    'comment'    => ['Anything else you would like to tell us?', 'text', []],
+];
+/** Save one applicant's feedback. Returns false if nothing usable was answered or they already sent it. */
+function sch_save_feedback(array $a, array $in): bool {
+    if (q1("SELECT id FROM sch_feedback WHERE applicant_id=?", [$a['id']])) return false;
+    $d = []; $any = false;
+    foreach (SCH_FB as $k => [$label, $type, $opts]) {
+        $x = $in[$k] ?? null;
+        if ($type === 'single') $d[$k] = is_string($x) && in_array($x, $opts, true) ? $x : null;
+        elseif ($type === 'multi') $d[$k] = array_values(array_intersect($opts, array_map('strval', (array)$x)));
+        elseif ($type === 'scale') $d[$k] = is_string($x) && preg_match('/^[1-5]$/', $x) ? (int)$x : null;
+        elseif ($type === 'nps') $d[$k] = is_string($x) && preg_match('/^(10|[0-9])$/', $x) ? (int)$x : null;
+        else $d[$k] = trim(mb_substr(preg_replace('/\s+/u', ' ', (string)$x), 0, 1000)) ?: null;
+        if ($d[$k] !== null && $d[$k] !== []) $any = true;
+    }
+    if (!$any) return false;
+    run("INSERT INTO sch_feedback(applicant_id,data,created_at) VALUES(?,?,?)", [$a['id'], json_encode($d, JSON_UNESCAPED_UNICODE), now()]);
+    log_act('scholarship', (int)$a['id'], 'Feedback submitted');
+    return true;
 }
 
 /* ---------- window, cap, cut-off ---------- */
@@ -133,8 +166,8 @@ function sch_url(string $path): string { return site_url($path); }
 function sch_create_applicant(array $v, bool $late): array {
     $akey = bin2hex(random_bytes(16)); $id = 0;
     $code = insert_with_code('APL', 'sch_applicants', 'code', function ($code) use ($v, $late, $akey, &$id) {
-        $id = run("INSERT INTO sch_applicants(code,name,age,sex,location,email,phone,course_id,laptop,internet,late,akey,status,applied_at,updated_at,consent_at) VALUES(?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?)",
-            [$code, $v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['email'], $v['phone'], (int)$v['course_id'], $late ? 1 : 0, $akey, 'Applied', now(), now(), now()]);
+        $id = run("INSERT INTO sch_applicants(code,name,age,sex,location,email,phone,course_id,laptop,internet,late,akey,status,applied_at,updated_at,consent_at,referred,referrer_name) VALUES(?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?,?,?)",
+            [$code, $v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['email'], $v['phone'], (int)$v['course_id'], $late ? 1 : 0, $akey, 'Applied', now(), now(), now(), ($v['referred'] ?? '') === 'yes' ? 1 : 0, ($v['referred'] ?? '') === 'yes' ? ($v['referrer_name'] ?? '') : null]);
     });
     log_act('scholarship', $id, 'Application ' . $code . ' received');
     return ['id' => $id, 'code' => $code, 'akey' => $akey];
@@ -186,7 +219,7 @@ function sch_note_leaves(array $att, int $n): void { if ($n > 0) run("UPDATE sch
 /** Permanently deletes one applicant and everything held about them (their right to erasure). */
 function sch_delete_applicant(int $id, string $by): void {
     $a = q1("SELECT code,email FROM sch_applicants WHERE id=?", [$id]); if (!$a) return;
-    run("DELETE FROM sch_attempts WHERE applicant_id=?", [$id]); run("DELETE FROM sch_tickets WHERE applicant_id=?", [$id]); run("DELETE FROM sch_applicants WHERE id=?", [$id]);
+    run("DELETE FROM sch_feedback WHERE applicant_id=?", [$id]); run("DELETE FROM sch_attempts WHERE applicant_id=?", [$id]); run("DELETE FROM sch_tickets WHERE applicant_id=?", [$id]); run("DELETE FROM sch_applicants WHERE id=?", [$id]);
     log_act('scholarship', $id, 'Applicant ' . $a['code'] . ' and all their assessment data deleted by ' . $by);
 }
 function sch_save_answers(array $att, array $posted): array {

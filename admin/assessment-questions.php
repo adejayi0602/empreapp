@@ -9,6 +9,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($qid) { run("UPDATE sch_questions SET course_id=?,section=?,question=?,a=?,b=?,c=?,d=?,correct=?,level=?,scenario=? WHERE id=?", [$cid, $sec, $d[0], $d[1], $d[2], $d[3], $d[4], $cor, $lvl, $scn, $qid]); flash('Question updated.'); }
         else { run("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort,level,scenario) VALUES(?,?,?,?,?,?,?,?,1,?,?,?)", [$cid, $sec, $d[0], $d[1], $d[2], $d[3], $d[4], $cor, time(), $lvl, $scn]); flash('Question added.'); }
     } elseif ($act === 'toggle') run("UPDATE sch_questions SET active=1-active WHERE id=?", [$qid]);
+    elseif ($act === 'bulk') {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+        $op = post('op', 20); $n = count($ids);
+        if (!$n) flash('Tick at least one question first.', 'fail');
+        else {
+            $in = implode(',', array_fill(0, $n, '?')); $msg = '';
+            if ($op === 'on') { run("UPDATE sch_questions SET active=1 WHERE id IN ($in)", $ids); $msg = 'turned on'; }
+            elseif ($op === 'off') { run("UPDATE sch_questions SET active=0 WHERE id IN ($in)", $ids); $msg = 'turned off'; }
+            elseif ($op === 'beginner') { run("UPDATE sch_questions SET level='beginner', scenario=0 WHERE id IN ($in)", $ids); $msg = 'set to Beginner'; }
+            elseif ($op === 'intermediate') { run("UPDATE sch_questions SET level='intermediate' WHERE id IN ($in)", $ids); $msg = 'set to Intermediate'; }
+            elseif ($op === 'scenario_on') { run("UPDATE sch_questions SET level='intermediate', scenario=1 WHERE id IN ($in)", $ids); $msg = 'marked as scenario questions (Intermediate)'; }
+            elseif ($op === 'scenario_off') { run("UPDATE sch_questions SET scenario=0 WHERE id IN ($in)", $ids); $msg = 'unmarked as scenario'; }
+            elseif ($op === 'section' && isset(SCH_SECTIONS[post('section', 20)])) { run("UPDATE sch_questions SET section=? WHERE id IN ($in)", array_merge([post('section', 20)], $ids)); $msg = 'moved to ' . SCH_SECTIONS[post('section', 20)]; }
+            elseif ($op === 'course') { $cid = (int)post('course_id', 10); if ($cid && !q1("SELECT id FROM courses WHERE id=?", [$cid])) { flash('Pick a valid course.', 'fail'); $op = ''; } else { run("UPDATE sch_questions SET course_id=? WHERE id IN ($in)", array_merge([$cid ?: null], $ids)); $msg = $cid ? 'limited to that course' : 'opened to all courses'; } }
+            elseif ($op === 'delete' && is_super()) { run("DELETE FROM sch_questions WHERE id IN ($in)", $ids); $msg = 'deleted'; }
+            else { if ($op !== '') flash('Choose an action.', 'fail'); $op = ''; }
+            if ($msg !== '') { log_act('assessment', 0, "Question bank bulk action: $n question(s) $msg"); flash("$n question(s) $msg."); }
+        }
+    }
     elseif ($act === 'delete' && is_super()) { run("DELETE FROM sch_questions WHERE id=?", [$qid]); flash('Question deleted.'); }
     redirect('assessment-questions.php?' . http_build_query(array_filter(['s' => post('fs', 20), 'c' => post('fcid', 10), 'l' => post('fl', 12)])));
 }
@@ -28,10 +47,22 @@ admin_head('Question bank', 'qbank'); $f = $edit ?: ['id' => 0, 'course_id' => n
 <div class="row"><?php foreach (['a', 'b', 'c', 'd'] as $o): ?><div class="f"><label>Option <?= strtoupper($o) ?></label><input name="<?= $o ?>" value="<?= e($f[$o]) ?>" required></div><?php endforeach; ?></div>
 <div class="f" style="max-width:220px"><label>Correct answer</label><select name="correct"><?php foreach (['A', 'B', 'C', 'D'] as $L): ?><option <?= $f['correct'] === $L ? 'selected' : '' ?>><?= $L ?></option><?php endforeach; ?></select></div>
 <button class="btn"><?= $edit ? 'Save changes' : 'Add question' ?></button> <?php if ($edit): ?><a class="btn ghost" href="assessment-questions.php">Cancel</a><?php endif; ?></form></div>
-<div class="card"><div class="tw"><table><thead><tr><th>Section</th><th>Level</th><th>Question</th><th>Answer</th><th>Course</th><th>Status</th><th></th></tr></thead><tbody>
-<?php foreach ($rows as $r): $ct = $r['course_id'] ? (array_column($courses, 'title', 'id')[$r['course_id']] ?? '—') : 'All'; ?><tr style="<?= $r['active'] ? '' : 'opacity:.5' ?>"><td><?= e(SCH_SECTIONS[$r['section']] ?? $r['section']) ?></td><td class="small"><?= $r['level'] === 'intermediate' ? 'Intermediate' : 'Beginner' ?><?= !empty($r['scenario']) ? '<br><span class="b b-pending">scenario</span>' : '' ?></td>
+<form method="post" id="bulk" class="card" style="padding:12px 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><?= csrf_field() ?><input type="hidden" name="action" value="bulk"><input type="hidden" name="fs" value="<?= e($fs) ?>"><input type="hidden" name="fl" value="<?= e($fl) ?>">
+<b><span id="bulkN">0</span> selected</b>
+<select name="op" id="bulkOp"><option value="">Choose an action…</option><option value="off">Turn off</option><option value="on">Turn on</option><option value="beginner">Set level: Beginner</option><option value="intermediate">Set level: Intermediate</option><option value="scenario_on">Mark as scenario (Intermediate)</option><option value="scenario_off">Unmark scenario</option><option value="section">Move to section…</option><option value="course">Limit to course…</option><?php if (is_super()): ?><option value="delete">Delete</option><?php endif; ?></select>
+<select name="section" id="bulkSec" style="display:none"><?php foreach (SCH_SECTIONS as $k => $l): ?><option value="<?= $k ?>"><?= e($l) ?></option><?php endforeach; ?></select>
+<select name="course_id" id="bulkCourse" style="display:none"><option value="">All courses</option><?php foreach ($courses as $c): ?><option value="<?= $c['id'] ?>"><?= e($c['title']) ?></option><?php endforeach; ?></select>
+<button class="btn sm" id="bulkGo" type="submit">Apply</button><span class="muted small">Tick questions in the table below.</span></form>
+<div class="card"><div class="tw"><table><thead><tr><th><input type="checkbox" id="selAll" aria-label="Select all questions"></th><th>Section</th><th>Level</th><th>Question</th><th>Answer</th><th>Course</th><th>Status</th><th></th></tr></thead><tbody>
+<?php foreach ($rows as $r): $ct = $r['course_id'] ? (array_column($courses, 'title', 'id')[$r['course_id']] ?? '—') : 'All'; ?><tr style="<?= $r['active'] ? '' : 'opacity:.5' ?>"><td><input type="checkbox" form="bulk" class="selq" name="ids[]" value="<?= (int)$r['id'] ?>" aria-label="Select question"></td><td><?= e(SCH_SECTIONS[$r['section']] ?? $r['section']) ?></td><td class="small"><?= $r['level'] === 'intermediate' ? 'Intermediate' : 'Beginner' ?><?= !empty($r['scenario']) ? '<br><span class="b b-pending">scenario</span>' : '' ?></td>
 <td><?= e($r['question']) ?><br><span class="muted small">A) <?= e($r['a']) ?> · B) <?= e($r['b']) ?> · C) <?= e($r['c']) ?> · D) <?= e($r['d']) ?></span></td><td><b><?= e($r['correct']) ?></b></td><td class="small"><?= e($ct) ?></td><td><?= $r['active'] ? 'Active' : 'Off' ?></td>
 <td class="num" style="white-space:nowrap"><a class="btn sm ghost" href="?edit=<?= $r['id'] ?>">Edit</a>
 <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>"><input type="hidden" name="fs" value="<?= e($fs) ?>"><input type="hidden" name="fl" value="<?= e($fl) ?>"><button class="btn sm ghost" name="action" value="toggle"><?= $r['active'] ? 'Turn off' : 'Turn on' ?></button><?php if (is_super()): ?> <button class="btn sm ghost" name="action" value="delete" onclick="return confirm('Delete this question for good?')">Delete</button><?php endif; ?></form></td></tr>
 <?php endforeach; ?></tbody></table></div></div>
+<script>document.addEventListener('DOMContentLoaded',function(){var all=document.getElementById('selAll'),n=document.getElementById('bulkN'),op=document.getElementById('bulkOp'),sec=document.getElementById('bulkSec'),cr=document.getElementById('bulkCourse');
+function boxes(){return document.querySelectorAll('.selq')}function upd(){var c=0;boxes().forEach(function(b){if(b.checked)c++});n.textContent=c;all.checked=c>0&&c===boxes().length}
+boxes().forEach(function(b){b.addEventListener('change',upd)});all.addEventListener('change',function(){boxes().forEach(function(b){b.checked=all.checked});upd()});
+op.addEventListener('change',function(){sec.style.display=op.value==='section'?'':'none';cr.style.display=op.value==='course'?'':'none'});
+document.getElementById('bulk').addEventListener('submit',function(e){var c=document.querySelectorAll('.selq:checked').length;if(!c){alert('Tick at least one question first.');e.preventDefault();return}if(!op.value){alert('Choose an action.');e.preventDefault();return}
+if(op.value==='delete'&&!confirm('Delete '+c+' question(s) for good? This cannot be undone.'))e.preventDefault()})});</script>
 <?php admin_foot();

@@ -23,6 +23,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         http_response_code(204); exit;
     }
     if ($act === 'submit' && $att && $att['status'] === 'In progress') { sch_note_leaves($att, (int)post('leaves', 4)); sch_finish_attempt($a, $att, (array)($_POST['q'] ?? [])); redirect('assessment.php?k=' . $a['akey']); }
+    if ($act === 'feedback' && $att && $att['status'] === 'Submitted') {
+        $ok = sch_save_feedback($a, (array)($_POST['fb'] ?? [])); flash($ok ? 'Thank you! Your feedback helps us improve.' : 'Please answer at least one question, or skip this part.', $ok ? 'ok' : 'fail');
+    }
     redirect('assessment.php?k=' . $a['akey']);
 }
 $course = q1("SELECT title FROM courses WHERE id=?", [$a['course_id']]);
@@ -63,6 +66,20 @@ if ($a['status'] === 'Enrolled'): ?>
     <p>Your score is saved. You do not need to take the assessment again.</p>
     <ol class="as-next"><li>We review applications in batches.</li><li>If selected, you receive an email with your enrolment link.</li><li>You enrol, sign in to your portal and pay the application fee there. Your portal then unlocks.</li></ol>
     <p class="as-help">Questions? <a href="<?= e(sch_wa_help_link($a['code'])) ?>">Chat with us on WhatsApp</a> or <a href="scholarship-help.php?c=<?= e($a['code']) ?>&e=<?= e(urlencode($a['email'])) ?>">send a support request</a>.</p>
+  </div>
+  <?php $gaveFb = (bool)q1("SELECT id FROM sch_feedback WHERE applicant_id=?", [$a['id']]); ?>
+  <div class="form-card as-card as-fb">
+  <?php if ($gaveFb): ?><h3>💛 Thank you for your feedback</h3><p>We read every response and use it to make the scholarship better.</p>
+  <?php else: ?><h3>Tell us what you think</h3><p>Ten quick questions, all optional. They take about two minutes. Your answers do not change your score or your chance of being selected. They help us make the scholarship better and more welcoming.</p>
+  <form method="post" action="assessment.php?k=<?= e($a['akey']) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="feedback">
+  <?php $n = 0; foreach (SCH_FB as $fk => [$fl, $ft, $fo]): $n++; ?>
+    <fieldset class="as-q"><legend><span><?= $n ?></span> <?= e($fl) ?></legend>
+    <?php if ($ft === 'single'): foreach ($fo as $o): ?><label class="as-opt"><input type="radio" name="fb[<?= $fk ?>]" value="<?= e($o) ?>"><span><?= e($o) ?></span></label><?php endforeach;
+    elseif ($ft === 'multi'): foreach ($fo as $o): ?><label class="as-opt"><input type="checkbox" name="fb[<?= $fk ?>][]" value="<?= e($o) ?>"><span><?= e($o) ?></span></label><?php endforeach;
+    elseif ($ft === 'scale' || $ft === 'nps'): $lo = $ft === 'nps' ? 0 : 1; $hi = $ft === 'nps' ? 10 : 5; ?><div class="fb-scale"><?php for ($i = $lo; $i <= $hi; $i++): ?><label><input type="radio" name="fb[<?= $fk ?>]" value="<?= $i ?>"><span><?= $i ?></span></label><?php endfor; ?></div><small class="muted"><?= e($fo[0]) ?> · <?= e($fo[1]) ?></small>
+    <?php else: ?><textarea name="fb[<?= $fk ?>]" rows="3" maxlength="1000" style="width:100%" placeholder="Optional"></textarea><?php endif; ?></fieldset>
+  <?php endforeach; ?>
+  <div class="as-submit"><button class="btn btn-primary" type="submit">Send my feedback</button></div></form><?php endif; ?>
   </div>
 
 <?php else: ?>

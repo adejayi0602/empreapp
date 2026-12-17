@@ -17,7 +17,7 @@ function sch_filter(): array {
     return [$w, $p];
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrf_check(); $act = post('action', 20); $ids = array_map('intval', (array)($_POST['ids'] ?? []));
+    csrf_check(); $act = post('action', 20); @set_time_limit(300); $ids = array_map('intval', (array)($_POST['ids'] ?? []));
     $ret = 'assessments.php?' . http_build_query(array_filter(['course' => $fc, 'status' => $fs, 'result' => $fr, 'q' => $fq, 'from' => $fa, 'to' => $fb]));
     if ($act === 'invite_above' || $act === 'waitlist_below') {   // everything currently shown that has a score and has not been acted on
         [$w, $p] = sch_filter(); $w[] = "a.status='Scored'"; $w[] = $act === 'invite_above' ? "a.score >= $cut" : "a.score < $cut";

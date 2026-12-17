@@ -167,11 +167,7 @@ function money($n): string { return setting('currency') . number_format((float)$
 function log_act(string $entity, int $id, string $text): void {
     run("INSERT INTO activity(entity,entity_id,text,admin,created_at) VALUES(?,?,?,?,?)", [$entity, $id, $text, $_SESSION['admin']['name'] ?? 'System', now()]);
 }
-function send_mail(string $to, string $subject, string $body, ?string $replyTo = null): bool {
-    $h = ['From' => 'Empre Technologies <' . mail_from_addr() . '>', 'MIME-Version' => '1.0', 'Content-Type' => 'text/plain; charset=UTF-8'];
-    if ($replyTo) $h['Reply-To'] = line($replyTo);
-    return mail_deliver($to, '=?UTF-8?B?' . base64_encode(line($subject)) . '?=', $body, $h);
-}
+function send_mail(string $to, string $subject, string $body, ?string $replyTo = null): bool { return mail_send($to, $subject, null, $body, $replyTo ? line($replyTo) : null); }
 /** Next sequential code such as EMP-2026-0001 */
 function next_code(string $prefix, string $table, string $col): string {
     $y = date('Y');

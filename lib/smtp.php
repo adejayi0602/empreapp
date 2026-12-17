@@ -7,9 +7,67 @@ function smtp_conf(): array {
     return ['host' => trim(setting('smtp_host')), 'port' => (int)(setting('smtp_port') ?: 587), 'secure' => setting('smtp_secure') ?: 'tls',
             'user' => trim(setting('smtp_user')), 'pass' => setting('smtp_pass'), 'from' => trim(setting('smtp_from')) ?: FROM_EMAIL];
 }
-function smtp_on(): bool { return smtp_conf()['host'] !== ''; }
-/** Address the mail is sent from (the SMTP mailbox when SMTP is on, because most hosts reject any other sender). */
-function mail_from_addr(): string { return smtp_on() ? smtp_conf()['from'] : FROM_EMAIL; }
+function smtp_on(): bool { return !resend_on() && smtp_conf()['host'] !== ''; }
+function resend_on(): bool { return trim(setting('resend_key')) !== ''; }
+/** Which route mail takes: 'resend' (HTTPS API, works even where hosts block SMTP ports), 'smtp' or 'phpmail'. */
+function mail_route(): string { return resend_on() ? 'resend' : (smtp_on() ? 'smtp' : 'phpmail'); }
+/** Address the mail is sent from (must be on the verified domain for Resend, or be the mailbox for SMTP). */
+function mail_from_addr(): string { return resend_on() ? (trim(setting('resend_from')) ?: FROM_EMAIL) : (smtp_on() ? smtp_conf()['from'] : FROM_EMAIL); }
+
+/** Call the Resend HTTPS API. Returns [httpCode, decodedJson|null, error]. */
+function resend_call(string $method, string $path, ?array $payload = null): array {
+    static $last = 0.0; $wait = 0.55 - (microtime(true) - $last); if ($wait > 0) usleep((int)($wait * 1e6));   // Resend allows about 2 requests a second
+    $key = trim(setting('resend_key'));
+    for ($try = 0; $try < 3; $try++) {
+        $ch = curl_init((getenv('RESEND_API_BASE') ?: 'https://api.resend.com') . $path);
+        curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HEADER => true,
+            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $key, 'Content-Type: application/json', 'User-Agent: empre-site/1.0']]);
+        if ($payload !== null) curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload, JSON_UNESCAPED_UNICODE));
+        $raw = curl_exec($ch); $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE); $hs = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE); $cerr = curl_error($ch); curl_close($ch);
+        $last = microtime(true);
+        if ($raw === false) return [0, null, "Could not reach api.resend.com ($cerr). Check that the hosting allows outgoing HTTPS."];
+        if ($code === 429 && $try < 2) { usleep(1100000); continue; }
+        $j = json_decode(substr((string)$raw, $hs), true);
+        return [$code, is_array($j) ? $j : null, ''];
+    }
+    return [429, null, 'Resend is rate limiting us. Try again in a moment.'];
+}
+/** Plain-English reason for a failed Resend call. */
+function resend_reason(int $code, ?array $j): string {
+    $m = trim((string)($j['message'] ?? ''));
+    if ($code === 401 || $code === 403) return 'Resend rejected the API key or the sender (' . ($m ?: "HTTP $code") . '). Check the key, and that the "send from" address is on a domain marked Verified in Resend.';
+    if ($code === 422 || $code === 400) return 'Resend refused the message: ' . ($m ?: "HTTP $code");
+    return 'Resend error' . ($m ? ': ' . $m : " (HTTP $code)");
+}
+/** Ask Resend what happened to an email. Returns its last event ('delivered', 'bounced', ...) or '' with the reason in mail_error. */
+function resend_event(string $id): string {
+    [$code, $j, $err] = resend_call('GET', '/emails/' . rawurlencode($id));
+    if ($err) { $GLOBALS['mail_error'] = $err; return ''; }
+    if ($code !== 200) { $GLOBALS['mail_error'] = ($code === 401 || $code === 403) ? 'This API key cannot read email status. Create a key with Full access in Resend.' : resend_reason($code, $j); return ''; }
+    return (string)($j['last_event'] ?? '');
+}
+
+/** Send one email by the active route. $html may be null for plain text. Failure reason in $GLOBALS['mail_error'], Resend's id in $GLOBALS['mail_id']. */
+function mail_send(string $to, string $subject, ?string $html, string $text, ?string $replyTo = null): bool {
+    $GLOBALS['mail_error'] = ''; $GLOBALS['mail_id'] = '';
+    if (resend_on()) {
+        $p = ['from' => 'Empre Technologies <' . mail_from_addr() . '>', 'to' => [$to], 'subject' => line($subject), 'text' => $text];
+        if ($html !== null) $p['html'] = $html;
+        if ($replyTo) $p['reply_to'] = line($replyTo);
+        [$code, $j, $err] = resend_call('POST', '/emails', $p);
+        if ($err) { $GLOBALS['mail_error'] = $err; return false; }
+        if ($code === 200 && !empty($j['id'])) { $GLOBALS['mail_id'] = (string)$j['id']; return true; }
+        $GLOBALS['mail_error'] = resend_reason($code, $j); return false;
+    }
+    $h = ['From' => 'Empre Technologies <' . mail_from_addr() . '>', 'MIME-Version' => '1.0'];
+    if ($replyTo) $h['Reply-To'] = line($replyTo);
+    if ($html !== null) {
+        $b = 'empre_' . bin2hex(random_bytes(8)); $h['Content-Type'] = 'multipart/alternative; boundary="' . $b . '"';
+        $body = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
+              . "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html)) . "--$b--";
+    } else { $h['Content-Type'] = 'text/plain; charset=UTF-8'; $body = $text; }
+    return mail_deliver($to, '=?UTF-8?B?' . base64_encode(line($subject)) . '?=', $body, $h);
+}
 
 /** Talk SMTP. Returns '' on success, otherwise a plain-English reason. */
 function smtp_deliver(array $c, string $to, string $rawMessage): string {
@@ -17,7 +75,7 @@ function smtp_deliver(array $c, string $to, string $rawMessage): string {
     $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'allow_self_signed' => false]]);
     $remote = ($c['secure'] === 'ssl' ? 'ssl://' : 'tcp://') . $c['host'] . ':' . $c['port'];
     $f = @stream_socket_client($remote, $errno, $errstr, 15, STREAM_CLIENT_CONNECT, $ctx);
-    if (!$f) return "Could not connect to {$c['host']}:{$c['port']} ($errstr). Check the host and port, and that the hosting allows outgoing SMTP.";
+    if (!$f) return "Could not connect to {$c['host']}:{$c['port']} ($errstr). Many shared hosts block outgoing SMTP ports. If so, use the Resend option instead, which uses the normal web port.";
     stream_set_timeout($f, 20);
     $log = '';
     $read = function () use ($f, &$log) { $r = ''; while (($l = fgets($f, 1024)) !== false) { $r .= $l; if (strlen($l) < 4 || $l[3] !== '-') break; } $log .= $r; return $r; };

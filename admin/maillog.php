@@ -22,7 +22,7 @@ $c = array_column(q("SELECT status, COUNT(*) n FROM mail_log GROUP BY status"), 
 admin_head('Email log', 'maillog'); ?>
 <div class="tabs"><a href="?" class="<?= $fs === '' ? 'on' : '' ?>">All<i><?= array_sum($c) ?></i></a><a href="?status=sent" class="<?= $fs === 'sent' ? 'on' : '' ?>">Sent<i><?= (int)($c['sent'] ?? 0) ?></i></a><a href="?status=failed" class="<?= $fs === 'failed' ? 'on' : '' ?>">Failed<i><?= (int)($c['failed'] ?? 0) ?></i></a></div>
 <form method="get" class="bar"><input name="q" value="<?= e($fq) ?>" placeholder="Search email address or subject" style="max-width:320px"><?= $fs ? '<input type="hidden" name="status" value="' . e($fs) . '">' : '' ?><button class="btn sm">Search</button></form>
-<?php if (!empty($c['failed'])): ?><div class="flash err" style="margin-bottom:16px">Some emails could not be handed to the mail server. The reason is shown under each failed email. The most reliable fix is to send through a real mailbox: set it up in <a href="email-settings.php">Email settings</a>, send a test, then use <b>Resend</b>.</div><?php endif; ?>
+<?php if (!empty($c['failed'])): ?><div class="flash err" style="margin-bottom:16px">Some emails could not be handed to the mail server. The reason is shown under each failed email. The most reliable fix is to send through Resend: set it up in <a href="email-settings.php">Email settings</a>, send a test, then use <b>Resend</b> on the failed emails.</div><?php endif; ?>
 <div class="card"><div class="tw"><table><thead><tr><th>When</th><th>To</th><th>Email</th><th>Status</th><th></th></tr></thead><tbody>
 <?php foreach ($rows as $r): ?><tr>
  <td class="muted small"><?= e(dt($r['created_at'], 'd M Y, H:i')) ?><br><?= e($r['sent_by']) ?></td>

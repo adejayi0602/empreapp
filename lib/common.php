@@ -30,7 +30,7 @@ function common_schema(PDO $pdo): void {
     CREATE TABLE IF NOT EXISTS mail_log(
         id INTEGER PRIMARY KEY, to_email TEXT, subject TEXT, template TEXT, status TEXT, body_html TEXT, body_text TEXT, sent_by TEXT, created_at TEXT);
     ");
-    learn_add_cols($pdo, 'mail_log', ['error' => 'TEXT']);
+    learn_add_cols($pdo, 'mail_log', ['error' => 'TEXT', 'provider_id' => 'TEXT', 'delivery' => 'TEXT', 'delivery_at' => 'TEXT']);
 }
 
 /* ------------------------------------------------------------------ site url / mail */
@@ -142,16 +142,10 @@ function brand_mail_html(string $headline, string $text, string $btnLabel, strin
         . '<a href="' . e(site_url('')) . '" style="color:#F77F00;text-decoration:none">empretechnologies.com.ng</a> &nbsp;·&nbsp; ' . e(support_inbox()) . '</td></tr>'
         . '</table><p style="font-family:Arial,sans-serif;font-size:11.5px;color:#9a9391;margin:14px 0 0">' . e($why) . '</p></td></tr></table></body></html>';
 }
-function brand_send_html(string $to, string $subject, string $html, string $text): bool {
-    $b = 'empre_' . bin2hex(random_bytes(8));
-    $h = ['From' => 'Empre Technologies <' . mail_from_addr() . '>', 'Reply-To' => support_inbox(), 'MIME-Version' => '1.0', 'Content-Type' => 'multipart/alternative; boundary="' . $b . '"'];
-    $body = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
-          . "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html)) . "--$b--";
-    return mail_deliver($to, '=?UTF-8?B?' . base64_encode(line($subject)) . '?=', $body, $h);
-}
+function brand_send_html(string $to, string $subject, string $html, string $text): bool { return mail_send($to, $subject, $html, $text, support_inbox()); }
 function log_mail(string $to, string $subject, string $tpl, string $status, string $html, string $text): int {
-    return run("INSERT INTO mail_log(to_email,subject,template,status,body_html,body_text,sent_by,created_at,error) VALUES(?,?,?,?,?,?,?,?,?)",
-        [$to, $subject, $tpl, $status, $html, $text, $_SESSION['admin']['name'] ?? 'System', now(), $status === 'failed' ? (string)($GLOBALS['mail_error'] ?? '') : null]);
+    return run("INSERT INTO mail_log(to_email,subject,template,status,body_html,body_text,sent_by,created_at,error,provider_id) VALUES(?,?,?,?,?,?,?,?,?,?)",
+        [$to, $subject, $tpl, $status, $html, $text, $_SESSION['admin']['name'] ?? 'System', now(), $status === 'failed' ? (string)($GLOBALS['mail_error'] ?? '') : null, ($GLOBALS['mail_id'] ?? '') ?: null]);
 }
 
 /** Inline icon from the site sprite (head.php). */

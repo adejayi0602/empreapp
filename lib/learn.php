@@ -17,7 +17,7 @@ const WORK_KINDS  = ['assignment' => 'Assignment', 'assessment' => 'Assessment',
 const WORK_FILES  = ['pdf', 'doc', 'docx', 'csv', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'zip'];
 const STUDENT_PHOTO = ['png', 'jpg', 'jpeg'];
 const LEARN_DEFAULTS = [
-    'app_fee' => '0', 'app_fee_extra' => '0', 'unlock_days' => '30', 'pass_mark' => '50', 'cohort_label' => 'Cohort 1, 2027',
+    'app_fee' => '0', 'direct_min_pct' => '50', 'app_fee_extra' => '0', 'unlock_days' => '30', 'pass_mark' => '50', 'cohort_label' => 'Cohort 1, 2027',
     'apply_open' => '1', 'pay_note' => 'Pay the application fee by bank transfer, then submit your payment reference below. Your account is unlocked once our team confirms the payment.',
     'whatsapp' => '08139645973', 'ceo_name' => '', 'ceo_title' => 'Chief Executive Officer',
     'cert_heading' => 'Certificate of Completion', 'cert_sub' => 'This is to certify that',
@@ -209,10 +209,9 @@ function create_enrollment(int $studentId, array $course, ?string $route = null)
     return $enId;
 }
 function learn_mail(string $to, string $subject, string $headline, string $text, string $btn = '', string $path = 'student-dash.php', string $tone = 'info', string $pill = 'Scholarship'): void {
-    $html = str_replace('You are receiving this because you applied for a role at Empre Technologies.', 'You are receiving this because you have an Empre Technologies student account.',
-        hr_mail_html($headline, $text, $btn, site_url($path), $tone, $pill));
-    $ok = hr_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . site_url($path) : ''));
-    hr_log_mail($to, $subject, 'student', null, $ok ? 'sent' : 'failed', $html, $text);
+    $html = brand_mail_html($headline, $text, $btn, site_url($path), $tone, $pill, '', 'You are receiving this because you have an Empre Technologies student account.');
+    $ok = brand_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . site_url($path) : ''));
+    log_mail($to, $subject, 'student', $ok ? 'sent' : 'failed', $html, $text);
 }
 /** Called when the application fee is confirmed (or waived): unlocks the student and starts the course clock. */
 function learn_activate(int $enId, string $by): void {
@@ -228,10 +227,18 @@ function learn_activate(int $enId, string $by): void {
         'You are in, ' . explode(' ', $s['name'])[0] . '!',
         "Your payment has been confirmed and your student dashboard is now fully unlocked for {$en['ctitle']}.\n\nYou can now see your class schedule, download your assignments and upload your work for grading.", 'Open my dashboard', 'student-dash.php', 'good', 'Account active');
 }
+/** Normal (paid) courses unlock once the minimum first payment is confirmed; the scholarship application fee must be paid in full. */
+function direct_min_amount(array $inv): float { return round((float)$inv['amount'] * max(1, min(100, (int)lcfg('direct_min_pct'))) / 100, 2); }
+function direct_unlocked(array $inv): bool {
+    $st = invoice_state($inv);
+    if ($st['balance'] <= 0.004) return true;
+    $route = (string)qv("SELECT route FROM enrollments WHERE id=?", [$inv['enrollment_id']]);
+    return $route === 'direct' && $st['paid'] + 0.004 >= direct_min_amount($inv);
+}
 /** Hook for the payment screen: when an application-fee invoice is fully paid, activate its enrolment. */
 function learn_on_payment_confirmed(int $studentId): void {
     foreach (q("SELECT * FROM invoices WHERE student_id=? AND kind='application_fee' AND enrollment_id IS NOT NULL AND status<>'Cancelled'", [$studentId]) as $inv)
-        if (invoice_state($inv)['balance'] <= 0.004) learn_activate((int)$inv['enrollment_id'], $_SESSION['admin']['name'] ?? 'System');
+        if (direct_unlocked($inv)) learn_activate((int)$inv['enrollment_id'], $_SESSION['admin']['name'] ?? 'System');
 }
 /** Second course rule: unlocks N days after the most recent course started, unless an admin forces it open or holds it. */
 function second_course_state(array $s): array {

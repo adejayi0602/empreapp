@@ -67,7 +67,7 @@ SPRITE = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"
 TAGLINE = "Technology that empowers businesses to grow."
 DESCRIPTOR = "IT • Cloud • Cybersecurity • Digital Solutions • Training"
 VALUES_LINE = "Innovation • Excellence • Integrity • Client Success"
-NAV = [("index.php", "Home"), ("about.php", "About Us"), ("services.php", "Our Services"), ("training.php", "Training"), ("careers.php", "Careers"), ("contact.php", "Contact")]
+NAV = [("index.php", "Home"), ("about.php", "About Us"), ("services.php", "Our Services"), ("training.php", "Training"), ("contact.php", "Contact")]
 
 CONVERSA_PHP = "<?= e(function_exists('conversa_url') ? conversa_url() : 'https://conversaai.com.ng/') ?>"
 

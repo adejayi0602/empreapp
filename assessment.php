@@ -15,14 +15,14 @@ $isFetch = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $act = post('action', 12);
     if ($act === 'start' && !$att && !in_array($a['status'], ['Enrolled'], true)) {
-        if (post('ready') !== '1') { flash('Please tick the box to confirm you are ready.', 'fail'); redirect('assessment.php?k=' . $a['akey']); }
+        if (post('ready') !== '1' || post('honest') !== '1') { flash('Please tick both boxes to confirm you are ready and that the work will be your own.', 'fail'); redirect('assessment.php?k=' . $a['akey']); }
         sch_start_attempt($a); redirect('assessment.php?k=' . $a['akey']);
     }
     if ($act === 'save' && $att && $att['status'] === 'In progress') {
-        $ans = sch_save_answers($att, (array)($_POST['q'] ?? [])); run("UPDATE sch_attempts SET answers=? WHERE id=?", [json_encode($ans), $att['id']]);
+        sch_note_leaves($att, (int)post('leaves', 4)); $ans = sch_save_answers($att, (array)($_POST['q'] ?? [])); run("UPDATE sch_attempts SET answers=? WHERE id=?", [json_encode($ans), $att['id']]);
         http_response_code(204); exit;
     }
-    if ($act === 'submit' && $att && $att['status'] === 'In progress') { sch_finish_attempt($a, $att, (array)($_POST['q'] ?? [])); redirect('assessment.php?k=' . $a['akey']); }
+    if ($act === 'submit' && $att && $att['status'] === 'In progress') { sch_note_leaves($att, (int)post('leaves', 4)); sch_finish_attempt($a, $att, (array)($_POST['q'] ?? [])); redirect('assessment.php?k=' . $a['akey']); }
     redirect('assessment.php?k=' . $a['akey']);
 }
 $course = q1("SELECT title FROM courses WHERE id=?", [$a['course_id']]);
@@ -41,19 +41,19 @@ if ($a['status'] === 'Enrolled'): ?>
   $qs = []; foreach ($ids as $id) { $q = q1("SELECT * FROM sch_questions WHERE id=?", [$id]); if ($q) $qs[$q['section']][] = $q; }
   $left = max(0, strtotime($att['deadline']) - time()); $n = 0; ?>
   <div class="as-bar" id="asBar" data-left="<?= $left ?>"><div><b>⏱ <span id="asClock">--:--</span></b> <small>time left</small></div><div><span id="asDone">0</span> of <?= count($ids) ?> answered</div><div class="as-prog"><i id="asProg"></i></div></div>
-  <form method="post" id="asForm" action="assessment.php?k=<?= e($a['akey']) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="submit">
-  <?php foreach (SCH_SECTIONS as $sk => $sl): if (empty($qs[$sk])) continue; ?>
+  <form method="post" id="asForm" action="assessment.php?k=<?= e($a['akey']) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="submit"><input type="hidden" name="leaves" id="asLeaves" value="<?= (int)($att['leaves'] ?? 0) ?>">
+  <?php $perm = json_decode((string)($att['perm'] ?? ''), true) ?: []; foreach (SCH_SECTIONS as $sk => $sl): if (empty($qs[$sk])) continue; ?>
     <h2 class="as-sec"><?= e($sl) ?></h2>
     <?php foreach ($qs[$sk] as $q): $n++; ?>
     <fieldset class="as-q"><legend><span><?= $n ?></span> <?= e($q['question']) ?></legend>
-      <?php foreach (['A' => 'a', 'B' => 'b', 'C' => 'c', 'D' => 'd'] as $L => $col): ?>
-      <label class="as-opt"><input type="radio" name="q[<?= $q['id'] ?>]" value="<?= $L ?>" <?= ($saved[$q['id']] ?? '') === $L ? 'checked' : '' ?>><b><?= $L ?></b><span><?= e($q[$col]) ?></span></label>
+      <?php $ord = $perm[$q['id']] ?? 'ABCD'; foreach (str_split('ABCD') as $pos => $shown): $L = $ord[$pos]; ?>
+      <label class="as-opt"><input type="radio" name="q[<?= $q['id'] ?>]" value="<?= $L ?>" <?= ($saved[$q['id']] ?? '') === $L ? 'checked' : '' ?>><b><?= $shown ?></b><span><?= e($q[strtolower($L)]) ?></span></label>
       <?php endforeach; ?></fieldset>
     <?php endforeach; endforeach; ?>
     <div class="as-submit"><button class="btn btn-primary" type="submit" id="asSubmit">Submit my answers</button><p>You can only submit once. The test also submits itself when the time is up.</p></div>
   </form>
   <p class="as-help">Problem with your connection or the page? <a href="<?= e(sch_wa_help_link($a['code'])) ?>">WhatsApp us</a> or <a href="scholarship-help.php?c=<?= e($a['code']) ?>&e=<?= e(urlencode($a['email'])) ?>" target="_blank" rel="noopener">raise a support request</a>. Your answers save automatically.</p>
-  <script>window.ASSESS={saveUrl:"assessment.php?k=<?= e($a['akey']) ?>",csrf:<?= json_encode(csrf_token()) ?>,total:<?= count($ids) ?>};</script><script src="assets/js/assessment.js?v=1" defer></script>
+  <script>window.ASSESS={saveUrl:"assessment.php?k=<?= e($a['akey']) ?>",csrf:<?= json_encode(csrf_token()) ?>,total:<?= count($ids) ?>};</script><script src="assets/js/assessment.js?v=2" defer></script>
 
 <?php elseif ($att && $att['status'] === 'Submitted'): $pct = rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.'); $st = $a['status']; ?>
   <div class="form-card as-card as-result">
@@ -74,7 +74,9 @@ if ($a['status'] === 'Enrolled'): ?>
     <ul class="as-rules"><li>⏱ <b><?= $mins ?> minutes</b> from the moment you press Start</li><li>✅ Multiple choice only: <b><?= (int)sch('per_section') * count(SCH_SECTIONS) ?> questions</b></li><li>1️⃣ <b>One attempt</b>. Your score shows as soon as you finish</li><li>💾 Answers save as you go, so you can continue if your browser closes. The clock keeps running.</li><li>💻 Use a laptop or computer with a steady internet connection</li></ul>
     <form method="post" action="assessment.php?k=<?= e($a['akey']) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="start">
       <label class="as-ready"><input type="checkbox" name="ready" value="1"> I am ready and my internet connection is steady</label>
+      <label class="as-ready"><input type="checkbox" name="honest" value="1"> I will do this assessment on my own, with no help from other people, websites or tools. I understand that leaving this page during the test is recorded for the reviewers.</label>
       <button class="btn btn-primary" type="submit">Start my assessment</button></form>
+    <p class="as-help">Need extra time or a reasonable adjustment (for example because of a disability)? <a href="scholarship-help.php?c=<?= e($a['code']) ?>&e=<?= e(urlencode($a['email'])) ?>&kind=Accessibility%20or%20extra%20time%20request">Tell us before you start</a>. See the <a href="scholarship-terms.php" target="_blank" rel="noopener">scholarship terms</a>.</p>
     <p class="as-help">Having trouble? <a href="<?= e(sch_wa_help_link($a['code'])) ?>">WhatsApp us</a> or <a href="scholarship-help.php?c=<?= e($a['code']) ?>&e=<?= e(urlencode($a['email'])) ?>">send a support request</a>.</p>
   </div>
 <?php endif; ?>

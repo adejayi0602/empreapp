@@ -25,13 +25,12 @@ const SEO_DEFAULTS = [
     's_facebook' => '', 's_x' => '', 's_youtube' => '', 's_tiktok' => '', 's_whatsapp' => '', 's_other' => '',
 ];
 /** Key => [label, noindex?] pages that are never offered to search engines. */
-const SEO_PRIVATE_SCRIPTS = ['apply.php', 'assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'portal.php', 'portal-app.php', 'portal-login.php', 'portal-file.php', 'portal-logout.php', 'enroll.php', 'enrol-direct.php', 'enroll-success.php', 'student-login.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
+const SEO_PRIVATE_SCRIPTS = ['assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'enroll.php', 'enrol-direct.php', 'enroll-success.php', 'student-login.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
 const SEO_STATIC_PAGES = [
     'index.php'    => ['Home', 'index.php'],
     'about.php'    => ['About Us', 'about.php'],
     'services.php' => ['Our Services', 'services.php'],
     'training.php' => ['Training', 'training.php'],
-    'careers.php'  => ['Careers', 'careers.php'],
     'contact.php'  => ['Contact', 'contact.php'],
 ];
 
@@ -56,7 +55,6 @@ function seo_seed_pages(): array {
      'about.php' => ['About Empre | Technology Solutions Company in Nigeria', 'Empre Technologies is a technology solutions company in Nigeria delivering practical IT, cloud, cybersecurity, software and training services to businesses and individuals.', 'technology solutions company', 'about Empre Technologies, technology company Nigeria, IT solutions provider', 'assets/img/og/about.png'],
      'services.php' => ['IT Services in Nigeria: Cloud, Security & Software | Empre', 'Managed IT services in Nigeria: support, Microsoft 365, endpoint security, cloud and DevOps, websites, web apps and consulting. Get a quote today.', 'IT services', 'IT support, Microsoft 365, Intune, Defender for Endpoint, cloud infrastructure, DevOps, website design, web applications, technology consulting', 'assets/img/og/services.png'],
      'training.php' => ['Tech Training in Nigeria | Cloud, Cybersecurity, DevOps', 'Practical, career-ready tech training in front-end development, cloud computing, cybersecurity, DevOps and product design. Virtual or in person. Enrol today.', 'tech training', 'tech training Nigeria, cloud computing course, cybersecurity course, DevOps course, front-end development course, product design course', 'assets/img/og/training.png'],
-     'careers.php' => ['Tech Jobs & Careers at Empre Technologies | Apply Online', 'Looking for tech jobs in Nigeria? Join Empre Technologies and Conversa AI. See open roles, apply online and track your application.', 'tech jobs', 'tech jobs Nigeria, careers Empre Technologies, Conversa AI jobs, sales jobs Nigeria, customer support jobs', 'assets/img/og/careers.png'],
      'contact.php' => ['Contact Empre Technologies | Get an IT or Training Quote', 'Contact Empre Technologies about IT support, cloud, security, software development or training. Call +234 813 964 5973 or email info@empretechnologies.com.ng.', 'contact Empre Technologies', 'contact Empre Technologies, IT quote Nigeria, tech support enquiry', 'assets/img/og/contact.png'],
     ];
 }
@@ -90,10 +88,10 @@ function seo_script(): string { return basename((string)($_SERVER['SCRIPT_NAME']
 /** Key used in seo_pages and the canonical URL path for the current request. */
 function seo_current(): array {
     $s = seo_script();
-    foreach (['course.php' => 'c', 'job.php' => 'j', 'service.php' => 's'] as $f => $p) {
+    foreach (['course.php' => 'c', 'service.php' => 's'] as $f => $p) {
         if ($s === $f) {
             $v = preg_replace('/[^a-z0-9-]/i', '', (string)($_GET[$p] ?? ''));
-            $kind = ['course.php' => 'course', 'job.php' => 'job', 'service.php' => 'service'][$f];
+            $kind = ['course.php' => 'course', 'service.php' => 'service'][$f];
             return [$kind . ':' . $v, $f . '?' . $p . '=' . $v];
         }
     }
@@ -118,7 +116,7 @@ function seo_head(string $title, string $desc, string $active = ''): void {
     $canon = $row && preg_match('~^https?://~i', (string)$row['canonical']) ? $row['canonical'] : seo_abs($path);
     $img = seo_img_url(($row && $row['og_image'] !== '') ? $row['og_image'] : seo_cfg('og_default'));
     $name = seo_cfg('site_name');
-    $type = seo_script() === 'job.php' ? 'article' : 'website';
+    $type = 'website';
     $o = [];
     $o[] = '<meta charset="utf-8">';
     $o[] = '<meta name="viewport" content="width=device-width,initial-scale=1">';
@@ -145,7 +143,7 @@ function seo_head(string $title, string $desc, string $active = ''): void {
     $o[] = '<link rel="sitemap" type="application/xml" title="Sitemap" href="' . e(seo_base()) . '/sitemap.xml">';
     $o[] = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>';
     $o[] = '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">';
-    $o[] = '<link rel="stylesheet" href="assets/css/style.css?v=14">';
+    $o[] = '<link rel="stylesheet" href="assets/css/style.css?v=15">';
     if (!$noindex) foreach (seo_jsonld($key, $title, $desc, $canon) as $ld)
         $o[] = '<script type="application/ld+json">' . json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
     if (!$private) $o[] = seo_tracking_head();
@@ -230,8 +228,6 @@ function seo_jsonld(string $key, string $title, string $desc, string $canon): ar
                    'hasCourseInstance' => array_filter(['@type' => 'CourseInstance', 'courseMode' => $c['mode'] ?: 'Online', 'courseWorkload' => $c['duration'] ?: null])];
         if ((float)$c['fee'] > 0) $course['offers'] = ['@type' => 'Offer', 'price' => (float)$c['fee'], 'priceCurrency' => 'NGN', 'category' => 'Paid', 'url' => $canon];
         $g[] = $course;
-    } elseif ($kind === 'job') {
-        $crumb[] = ['Careers', seo_abs('careers.php')]; $crumb[] = [explode(' | ', $title)[0], $canon];
     } elseif ($key !== 'index.php' && isset(SEO_STATIC_PAGES[$key])) {
         $crumb[] = [SEO_STATIC_PAGES[$key][0], $canon];
         $g[] = ['@type' => $key === 'about.php' ? 'AboutPage' : ($key === 'contact.php' ? 'ContactPage' : 'WebPage'), '@id' => $canon . '#webpage', 'url' => $canon, 'name' => $title, 'description' => $desc, 'isPartOf' => ['@id' => $b . '/#website'], 'about' => ['@id' => $b . '/#organization']];
@@ -250,7 +246,6 @@ function seo_pages_all(): array {
     foreach (SEO_STATIC_PAGES as $k => [$label, $file]) $out[] = ['key' => $k, 'type' => 'Page', 'label' => $label, 'path' => $file === 'index.php' ? '' : $file, 'updated' => null];
     if (function_exists('site_services')) foreach (site_services() as $s) $out[] = ['key' => 'service:' . $s['slug'], 'type' => 'Service', 'label' => $s['title'], 'path' => 'service.php?s=' . $s['slug'], 'updated' => $s['updated_at'] ?? null, 'desc' => $s['short']];
     foreach (active_courses() as $c) $out[] = ['key' => 'course:' . $c['slug'], 'type' => 'Course', 'label' => $c['title'], 'path' => 'course.php?c=' . $c['slug'], 'updated' => $c['created_at'] ?? null, 'desc' => $c['summary']];
-    if (function_exists('job_is_open')) foreach (q("SELECT * FROM jobs WHERE status='Open' ORDER BY sort,id") as $j) if (job_is_open($j)) $out[] = ['key' => 'job:' . $j['slug'], 'type' => 'Job', 'label' => $j['title'], 'path' => 'job.php?j=' . $j['slug'], 'updated' => $j['updated_at'] ?? null, 'desc' => $j['summary']];
     return $out;
 }
 function seo_sitemap_urls(): array {
@@ -288,9 +283,7 @@ function seo_llms_txt(): string {
     foreach (seo_pages_all() as $p) if ($p['type'] === 'Service') $t .= '- [' . $p['label'] . '](' . seo_abs($p['path']) . '): ' . trim(preg_replace('/\s+/', ' ', (string)($p['desc'] ?? ''))) . "\n";
     $t .= "\n## Training courses\n";
     foreach (seo_pages_all() as $p) if ($p['type'] === 'Course') $t .= '- [' . $p['label'] . '](' . seo_abs($p['path']) . '): ' . trim(preg_replace('/\s+/', ' ', (string)($p['desc'] ?? ''))) . "\n";
-    $jobs = array_filter(seo_pages_all(), fn($p) => $p['type'] === 'Job');
-    if ($jobs) { $t .= "\n## Open roles\n"; foreach ($jobs as $p) $t .= '- [' . $p['label'] . '](' . seo_abs($p['path']) . '): ' . trim(preg_replace('/\s+/', ' ', (string)($p['desc'] ?? ''))) . "\n"; }
-    $t .= "\n## Company\n- [About us](" . seo_abs('about.php') . ")\n- [Contact](" . seo_abs('contact.php') . ")\n- [Careers](" . seo_abs('careers.php') . ")\n- [Sitemap]($b/sitemap.xml)\n";
+    $t .= "\n## Company\n- [About us](" . seo_abs('about.php') . ")\n- [Contact](" . seo_abs('contact.php') . ")\n- [Sitemap]($b/sitemap.xml)\n";
     if (trim(seo_cfg('llms_extra')) !== '') $t .= "\n" . trim(str_replace("\r", '', seo_cfg('llms_extra'))) . "\n";
     return $t;
 }
@@ -324,7 +317,7 @@ function seo_boot(): void {
     $isAdmin = (bool)preg_match('~/admin/~', $script);
     if ($isAdmin) {
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && seo_cfg('auto_ping') === '1' && !seo_is_local_host()
-            && in_array(basename($script), ['job-edit.php', 'jobs.php', 'service-edit.php', 'services.php', 'course-edit.php', 'courses.php', 'seo-page.php'], true))
+            && in_array(basename($script), ['service-edit.php', 'services.php', 'course-edit.php', 'courses.php', 'seo-page.php'], true))
             register_shutdown_function(function () { ignore_user_abort(true); if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); try { seo_indexnow(); } catch (Throwable $e) {} });
         return;
     }
@@ -402,7 +395,6 @@ function seo_default_meta(string $key): array {
     [$kind, $slug] = array_pad(explode(':', $key, 2), 2, '');
     if ($kind === 'service') foreach (site_services() as $s) if ($s['slug'] === $slug) return [$s['title'] . ' in Nigeria | Empre Technologies', mb_strimwidth($s['title'] . ': ' . trim((string)$s['short']), 0, 158, '…'), mb_strtolower($s['title'])];
     if ($kind === 'course' && ($c = course_by_slug($slug))) return [$c['title'] . ' Course | Empre Technologies Training', mb_strimwidth($c['title'] . ' course: ' . trim((string)$c['summary']), 0, 158, '…'), mb_strtolower($c['title'])];
-    if ($kind === 'job' && ($j = job_by_slug($slug))) return [$j['title'] . ' | Careers at ' . $j['company'], mb_strimwidth($j['title'] . ' role at ' . $j['company'] . ': ' . (string)$j['summary'], 0, 158, '…'), mb_strtolower($j['title'])];
     $seed = seo_seed_pages()[$key] ?? null;
     return $seed ? [$seed[0], $seed[1], $seed[2]] : ['', '', ''];
 }

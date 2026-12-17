@@ -31,6 +31,8 @@ function scholarship_schema(PDO $pdo): void {
     ");
     learn_add_cols($pdo, 'courses', ['assess_cutoff' => 'INTEGER']);
     learn_add_cols($pdo, 'enrollments', ['route' => "TEXT DEFAULT 'scholarship'"]);
+    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0']);
+    learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
         $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort) VALUES(NULL,?,?,?,?,?,?,?,1,?)");
         foreach ((require __DIR__ . '/scholarship_bank.php') as $i => $r) {
@@ -88,17 +90,16 @@ function sch_url(string $path): string { return site_url($path); }
 function sch_create_applicant(array $v, bool $late): array {
     $akey = bin2hex(random_bytes(16)); $id = 0;
     $code = insert_with_code('APL', 'sch_applicants', 'code', function ($code) use ($v, $late, $akey, &$id) {
-        $id = run("INSERT INTO sch_applicants(code,name,age,sex,location,email,phone,course_id,laptop,internet,late,akey,status,applied_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,1,?,?,?,?,?)",
-            [$code, $v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['email'], $v['phone'], (int)$v['course_id'], $late ? 1 : 0, $akey, 'Applied', now(), now()]);
+        $id = run("INSERT INTO sch_applicants(code,name,age,sex,location,email,phone,course_id,laptop,internet,late,akey,status,applied_at,updated_at,consent_at) VALUES(?,?,?,?,?,?,?,?,1,1,?,?,?,?,?,?)",
+            [$code, $v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['email'], $v['phone'], (int)$v['course_id'], $late ? 1 : 0, $akey, 'Applied', now(), now(), now()]);
     });
     log_act('scholarship', $id, 'Application ' . $code . ' received');
     return ['id' => $id, 'code' => $code, 'akey' => $akey];
 }
 function sch_mail(string $to, string $subject, string $headline, string $text, string $btn = '', string $url = '', string $tone = 'info', string $pill = 'Scholarship'): bool {
-    $html = str_replace('You are receiving this because you applied for a role at Empre Technologies.', 'You are receiving this because you applied for the Empre Technologies Academy scholarship.',
-        hr_mail_html($headline, $text, $btn, $url, $tone, $pill));
-    $ok = hr_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . $url : ''));
-    hr_log_mail($to, $subject, 'scholarship', null, $ok ? 'sent' : 'failed', $html, $text);
+    $html = brand_mail_html($headline, $text, $btn, $url, $tone, $pill, '', 'You are receiving this because you applied for the Empre Technologies Academy scholarship.');
+    $ok = brand_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . $url : ''));
+    log_mail($to, $subject, 'scholarship', $ok ? 'sent' : 'failed', $html, $text);
     return (bool)$ok;
 }
 function sch_send_assess_link(array $a): void {
@@ -121,10 +122,19 @@ function sch_attempt(int $applicantId): ?array { return q1("SELECT * FROM sch_at
 function sch_start_attempt(array $a): ?array {
     if (sch_attempt((int)$a['id'])) return sch_attempt((int)$a['id']);
     $ids = sch_pick_questions($a); if (!$ids) return null;
-    $deadline = date('Y-m-d H:i:s', time() + 60 * max(5, (int)sch('minutes')));
-    run("INSERT INTO sch_attempts(applicant_id,started_at,deadline,qids,status) VALUES(?,?,?,?,'In progress')", [$a['id'], now(), $deadline, json_encode($ids)]);
+    $deadline = date('Y-m-d H:i:s', time() + 60 * (max(5, (int)sch('minutes')) + max(0, (int)($a['extra_minutes'] ?? 0))));   // extra_minutes: a reasonable adjustment granted by staff
+    $perm = []; foreach ($ids as $qid) { $o = ['A', 'B', 'C', 'D']; shuffle($o); $perm[$qid] = implode('', $o); }   // each applicant sees the answer options in their own order
+    run("INSERT INTO sch_attempts(applicant_id,started_at,deadline,qids,status,perm,declared_at) VALUES(?,?,?,?,'In progress',?,?)", [$a['id'], now(), $deadline, json_encode($ids), json_encode($perm), now()]);
     run("UPDATE sch_applicants SET status='Assessing', attempts=attempts+1, updated_at=? WHERE id=?", [now(), $a['id']]);
     return sch_attempt((int)$a['id']);
+}
+/** Records how many times the applicant left the test page. It is information for the reviewer, never an automatic penalty. */
+function sch_note_leaves(array $att, int $n): void { if ($n > 0) run("UPDATE sch_attempts SET leaves=MAX(COALESCE(leaves,0),?) WHERE id=?", [min(999, $n), $att['id']]); }
+/** Permanently deletes one applicant and everything held about them (their right to erasure). */
+function sch_delete_applicant(int $id, string $by): void {
+    $a = q1("SELECT code,email FROM sch_applicants WHERE id=?", [$id]); if (!$a) return;
+    run("DELETE FROM sch_attempts WHERE applicant_id=?", [$id]); run("DELETE FROM sch_tickets WHERE applicant_id=?", [$id]); run("DELETE FROM sch_applicants WHERE id=?", [$id]);
+    log_act('scholarship', $id, 'Applicant ' . $a['code'] . ' and all their assessment data deleted by ' . $by);
 }
 function sch_save_answers(array $att, array $posted): array {
     $ids = json_decode($att['qids'], true) ?: []; $cur = json_decode($att['answers'], true) ?: [];

@@ -1,7 +1,7 @@
 <?php
 require __DIR__ . '/lib/bootstrap.php';
 $title = 'Scholarship Support | Empre Technologies Academy'; $desc = 'Get help with your scholarship application, assessment or enrolment link.'; $active = 'training.php';
-$kinds = ['Assessment problem (retake request)', 'I need a new enrolment link', 'Technical problem', 'Payment or portal question', 'Something else'];
+$kinds = ['Assessment problem (retake request)', 'I need a new enrolment link', 'Accessibility or extra time request', 'Technical problem', 'Payment or portal question', 'Something else'];
 $v = ['name' => '', 'email' => trim((string)($_GET['e'] ?? '')), 'phone' => '', 'code' => strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', (string)($_GET['c'] ?? ''))), 'kind' => (string)($_GET['kind'] ?? ''), 'message' => ''];
 $errors = []; $done = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

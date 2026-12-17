@@ -24,6 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!preg_match('/^\+?[0-9][0-9 \-()]{6,18}$/', $v['phone'])) $errors['phone'] = 'Enter a valid phone number.';
     if (post('laptop') !== '1') $errors['laptop'] = 'You need a working laptop or computer to take part.';
     if (post('internet') !== '1') $errors['internet'] = 'You need reliable internet access to take part.';
+    if (post('consent') !== '1') $errors['consent'] = 'Please agree to the scholarship terms and privacy notice to apply.';
     if (!isset($errors['email'])) {
         if (q1("SELECT id FROM students WHERE lower(email)=lower(?) AND password_hash IS NOT NULL", [$v['email']])) $errors['email'] = 'An account with this email already exists. Please sign in.';
         elseif ($ex = q1("SELECT * FROM sch_applicants WHERE lower(email)=lower(?) ORDER BY id DESC LIMIT 1", [$v['email']])) {
@@ -80,6 +81,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
       <div class="as-confirm"><b>Before you apply, please confirm</b>
         <label><input type="checkbox" name="laptop" value="1" <?= post('laptop') === '1' ? 'checked' : '' ?>> I have a working laptop or computer for the classes</label><?= $err('laptop') ?>
         <label><input type="checkbox" name="internet" value="1" <?= post('internet') === '1' ? 'checked' : '' ?>> I have reliable internet access for live online classes</label><?= $err('internet') ?>
+        <label><input type="checkbox" name="consent" value="1" <?= post('consent') === '1' ? 'checked' : '' ?>> I have read the <a href="scholarship-terms.php" target="_blank" rel="noopener">scholarship terms and privacy notice</a>. I confirm my details are true, and I agree that Empre Technologies Limited may use them to run the scholarship.</label><?= $err('consent') ?>
         <small>Classes are live and online. We confirm this before enrolment.</small></div>
       <div class="hp" aria-hidden="true"><label>Leave empty <input type="text" name="hp_extra_notes" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label></div>
       <input type="hidden" name="_ts" value="<?= time() ?>">

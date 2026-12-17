@@ -20,7 +20,7 @@ const ROLES = [
 const ROLE_PERMS = [
     'super_admin' => ['*'],
     'manager'     => ['dashboard', 'contacts.view', 'contacts.edit', 'students.view', 'students.create', 'students.edit',
-                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'careers.view', 'careers.manage', 'seo.view', 'seo.pages', 'teach.view', 'assess.manage'],
+                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'seo.view', 'seo.pages', 'teach.view', 'assess.manage'],
     'billing'     => ['dashboard', 'students.view', 'billing.view', 'billing.manage', 'docs.view'],
     'intake'      => ['students.create'],
     'moderator'   => ['teach.view', 'schedule.manage'],
@@ -28,7 +28,7 @@ const ROLE_PERMS = [
 ];
 /* Permissions only the Super Admin has (via '*'):
  *   contacts.delete · students.delete · courses.delete · billing.delete (delete invoice/payment)
- *   careers.delete (delete jobs and applications) · seo.manage (business profile, technical SEO, redirects, tracking) · settings.manage · staff.manage · tasks.assign · services.manage (add/edit/hide/delete website services) */
+ *   seo.manage (business profile, technical SEO, redirects, tracking) · settings.manage · staff.manage · tasks.assign · services.manage (add/edit/hide/delete website services) */
 
 /** The signed-in staff member, re-read from the database on every request so
  *  role changes and suspensions take effect immediately. */
@@ -119,23 +119,8 @@ function admin_head(string $title, string $active = ''): void {
         if (!in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_hg'] = ['', 'Tasks & admin', -1];
     }
     if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['tasks'] = ['tasks.php', can('tasks.viewall') ? 'Tasks' : 'My tasks', $myOpen];
-    if (can('careers.view')) {   // HR & Careers is grouped: Recruitment, Onboarding, Careers settings
-        $nav['_h1'] = ['', 'HR & Careers · Recruitment', -1];
-        $nav['hr'] = ['hr.php', 'HR overview', 0];
-        $nav['jobs'] = ['jobs.php', 'Job posts', 0];
-        $nav['applications'] = ['applications.php', 'Applications', (int)qv("SELECT COUNT(*) FROM applications WHERE status='Received'")];
-        $nav['pipeline'] = ['pipeline.php', 'Pipeline board', 0];
-        $nav['_h2'] = ['', 'HR & Careers · Onboarding', -1];
-        $nav['onboarding'] = ['onboarding.php', 'New hires', (int)qv("SELECT COUNT(*) FROM onboardings WHERE status='In progress'")];
-        if (can('careers.settings')) $nav['onbtpl'] = ['onboarding-template.php', 'Onboarding checklist', 0];
-        if (can('careers.settings')) {
-            $nav['_h3'] = ['', 'HR & Careers · Settings', -1];
-            $nav['cform'] = ['careers-form.php', 'Application form', 0];
-            $nav['cemails'] = ['careers-emails.php', 'Email templates', 0];
-            $nav['cmaillog'] = ['careers-maillog.php', 'Email log', 0];
-        } elseif (can('careers.manage')) { $nav['cmaillog'] = ['careers-maillog.php', 'Email log', 0]; }
-        $nav['_h4'] = ['', 'Website & system', -1];
-    }
+    if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_h4'] = ['', 'Website & system', -1];
+    if (can('assess.manage')) $nav['maillog'] = ['maillog.php', 'Email log', 0];
     if (can('seo.view')) $nav['seo'] = ['seo.php', 'SEO & Visibility', 0];
     if (can('services.manage')) $nav['services'] = ['services.php', 'Services', 0];
     if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', 0];

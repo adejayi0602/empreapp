@@ -118,8 +118,7 @@ function migrate(PDO $pdo): void {
         add_conversa_service($pdo);
         $pdo->exec("INSERT OR IGNORE INTO settings(k,v) VALUES('conversa_service_added','1')");
     }
-    careers_schema($pdo);
-    hr_schema($pdo);
+    common_schema($pdo);
     learn_schema($pdo); community_schema($pdo); scholarship_schema($pdo);
     seo_schema($pdo);
 }
@@ -265,8 +264,7 @@ function admin_label(?int $id): string {
 }
 
 require_once __DIR__ . '/services.php';
-require_once __DIR__ . '/careers.php';
-require_once __DIR__ . '/hr.php';
+require_once __DIR__ . '/common.php';
 require_once __DIR__ . '/learn.php';
 require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/scholarship.php';

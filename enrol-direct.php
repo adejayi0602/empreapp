@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         send_mail(NOTIFY_EMAIL, 'New course enrolment ' . $code . ' - ' . $course['title'],
             "New course enrolment (direct, no scholarship)\n\nStudent ID: $code\nName: {$v['name']}\nCourse: {$course['title']}\nEmail: {$v['email']}\nPhone: {$v['phone']}\nCourse fee: " . money($fee) . " (awaiting payment)\n\nOpen Admin > Students to follow up and confirm the payment.", $v['email']);
         learn_mail($v['email'], 'Welcome to Empre Technologies, ' . $code, 'Enrolment received, ' . explode(' ', $v['name'])[0],
-            "Thank you for enrolling in {$course['title']}.\n\nYour Student ID is $code.\n\nNext step: pay the course fee of " . money($fee) . " by bank transfer and tell us on your dashboard that you have paid. Your classes unlock once our team confirms the payment.", 'Open my dashboard', 'student-dash.php', 'info', 'Enrolment received');
+            "Thank you for enrolling in {$course['title']}.\n\nYour Student ID is $code.\n\nThe course fee is " . money($fee) . ". You can pay in instalments: pay at least " . money($fee * max(1, min(100, (int)lcfg('direct_min_pct'))) / 100) . " by bank transfer and tell us on your dashboard that you have paid. Your classes unlock once our team confirms that payment, and you pay the rest as you go.", 'Open my dashboard', 'student-dash.php', 'info', 'Enrolment received');
         $_SESSION['welcome'] = ['name' => $v['name'], 'code' => $code, 'course' => $course['title'], 'email' => $v['email'], 'fee' => $fee, 'route' => 'direct'];
         redirect('student-welcome.php');
     } catch (Throwable $ex) {

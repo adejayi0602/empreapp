@@ -745,3 +745,5 @@ a.strip-item{color:inherit}
 .as-score{display:inline-flex;flex-direction:column;background:#373434;color:#fff;border-radius:18px;padding:18px 38px;margin:10px 0 16px}.as-score b{font-size:54px;color:#F77F00;line-height:1}.as-score span{font-size:15px}
 .as-next{text-align:left;max-width:520px;margin:12px auto;padding-left:22px}.as-next li{margin:6px 0}
 @media(max-width:600px){.as-bar b{font-size:19px}.as-opt{padding:10px}.as-score{padding:14px 28px}}
+/* scholarship terms page */
+.legal h2{font-size:22px;margin:34px 0 10px}.legal h2:first-child{margin-top:0}.legal p,.legal li{color:var(--muted);line-height:1.7}.legal ol{padding-left:22px}.legal li{margin-bottom:8px}

@@ -8,10 +8,15 @@ $errors = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $en && (int)$en['student_id'] === (int)$s['id']) {
     csrf_check(); $a = post('action', 20); $back = 'student-dash.php?e=' . (int)$en['id'];
-    if ($a === 'pay' && $en['status'] === 'Pending') {
+    if ($a === 'pay' && ($en['status'] === 'Pending' || (($en['route'] ?? '') === 'direct' && in_array($en['status'], ['Active', 'Completed'], true)))) {
         $inv = q1("SELECT * FROM invoices WHERE enrollment_id=? AND student_id=? AND kind='application_fee' AND status<>'Cancelled'", [$en['id'], $s['id']]);
         $ref = $s['student_code']; $paid = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('paid_on', 10)) ? post('paid_on', 10) : date('Y-m-d');
+        $dirp = ($en['route'] ?? '') === 'direct'; $stp = $inv ? invoice_state($inv) : null;
+        $amt = $inv ? ($dirp ? round((float)str_replace(',', '', post('amount', 14)), 2) : $stp['balance']) : 0;
         if (!$inv) $errors['pay'] = 'No payment is due for this course.';
+        elseif ($dirp && $stp['balance'] <= 0.004) $errors['pay'] = 'This course is fully paid. Thank you.';
+        elseif ($dirp && ($amt <= 0 || $amt > $stp['balance'] + 0.004)) $errors['pay'] = 'Enter an amount between ' . money(1) . ' and your balance of ' . money($stp['balance']) . '.';
+        elseif ($dirp && $en['status'] === 'Pending' && $stp['paid'] + $amt + 0.004 < direct_min_amount($inv)) $errors['pay'] = 'Your first payment must be at least ' . money(max(1, direct_min_amount($inv) - $stp['paid'])) . ' to unlock your classes.';
         elseif ((int)qv("SELECT COUNT(*) FROM payments WHERE invoice_id=? AND status='Pending' AND by_student=1", [$inv['id']])) $errors['pay'] = 'You have already submitted a payment. Our team is checking it.';
         elseif (throttled('pay:' . $s['id'], 5, 86400)) $errors['pay'] = 'Too many submissions today. Please contact us if you need help.';
         else {
@@ -19,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $en && (int)$en['student_id'] === (
             if ($ferr && $ferr !== 'nofile') $errors['pay'] = $ferr;
             else {
                 throttle_hit('pay:' . $s['id']);
-                $bal = invoice_state($inv)['balance'];
+                $bal = $amt;
                 run("INSERT INTO payments(student_id,invoice_id,amount,method,reference,paid_on,status,note,created_at,proof,proof_name,by_student) VALUES(?,?,?,?,?,?,?,?,?,?,?,1)",
                     [$s['id'], $inv['id'], $bal, 'Bank transfer', $ref, $paid, 'Pending', 'Submitted by the student from the dashboard', now(), $file, $fname]);
                 log_act('student', (int)$s['id'], 'Student says they have paid (date ' . $paid . ')');
@@ -67,6 +72,7 @@ if (!$en): ?>
         <dt>Account name</dt><dd><?= e(setting('account_name')) ?></dd>
         <dt>Account number</dt><dd><b><?= e(setting('account_number') ?: '—') ?></b></dd>
         <dt>Payment reference</dt><dd><b><?= e($s['student_code']) ?></b> <span class="muted">(use your Student ID)</span></dd>
+        <?php if ($dir && $st): ?><dt>Paid so far</dt><dd><?= e(money($st['paid'])) ?></dd><dt>Balance</dt><dd><b><?= e(money($st['balance'])) ?></b></dd><dt>Pay at least</dt><dd><b><?= e(money(max(1, direct_min_amount($inv) - $st['paid']))) ?></b> <span class="muted">to unlock your classes. You can pay the rest in instalments.</span></dd><?php endif; ?>
       </dl>
     </div><?php else: ?><div class="sd-card"><h2>⏳ Awaiting approval</h2><p>No payment is due for this course. An Empre administrator will approve your application and unlock your dashboard shortly.</p><?php if ($waUrl): ?><p><a class="btn btn-wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener">💬 Message us on WhatsApp</a></p><?php endif; ?></div><?php endif; ?>
     <?php if ($inv): ?><div class="sd-card">
@@ -75,6 +81,7 @@ if (!$en): ?>
       <?php if ($awaiting): ?><div class="alert ok">Your payment has been submitted and is waiting for confirmation. This page unlocks as soon as our team confirms it.</div><?php endif; ?>
       <?php if ($inv && !$awaiting): ?>
       <form method="post" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="pay"><input type="hidden" name="e" value="<?= (int)$en['id'] ?>">
+        <?php if ($dir && $st): ?><div class="field"><label for="amount">Amount you paid (<?= e(setting('currency')) ?>)</label><input id="amount" name="amount" inputmode="decimal" value="<?= e((string)round(max(1, direct_min_amount($inv) - $st['paid']), 2)) ?>" required><span class="count">Balance <?= e(money($st['balance'])) ?>. You can pay part now and the rest later.</span></div><?php endif; ?>
         <div class="field"><label for="paid_on">Date you made the payment</label><input id="paid_on" name="paid_on" type="date" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></div>
         <div class="field"><label for="proof">Proof of payment (optional)</label><input id="proof" name="proof" type="file" accept=".pdf,.png,.jpg,.jpeg"><span class="count">PDF, PNG or JPG, up to <?= e(upload_limit_label()) ?></span></div>
         <button class="btn btn-primary" type="submit">✅ I have made the payment</button>
@@ -106,6 +113,22 @@ if (!$en): ?>
     <?php if ($en['cert_no']): ?><p><a class="btn btn-primary" href="student-cert.php?e=<?= (int)$en['id'] ?>" target="_blank">Download my certificate</a> <small class="muted">Certificate no. <?= e($en['cert_no']) ?></small></p>
     <?php else: ?><p class="muted small">The certificate unlocks when every required assignment and your capstone project have been graded and passed (pass mark <?= (int)$pr['pass_mark'] ?>%).</p><?php endif; ?>
   </div>
+
+  <?php if (($en['route'] ?? '') === 'direct' && ($inv2 = q1("SELECT * FROM invoices WHERE enrollment_id=? AND kind='application_fee' AND status<>'Cancelled'", [$en['id']]))):
+    $st2 = invoice_state($inv2); $subs2 = q("SELECT * FROM payments WHERE invoice_id=? AND by_student=1 ORDER BY id DESC LIMIT 6", [$inv2['id']]); $await2 = (bool)array_filter($subs2, fn($p) => $p['status'] === 'Pending'); ?>
+  <div class="sd-card"><h2>Course fee</h2>
+    <div class="sd-stats"><div><b><?= e(money($inv2['amount'])) ?></b><span>Course fee</span></div><div><b><?= e(money($st2['paid'])) ?></b><span>Paid</span></div><div><b><?= e(money($st2['balance'])) ?></b><span>Balance</span></div></div>
+    <?php if (isset($errors['pay'])): ?><div class="alert fail"><?= e($errors['pay']) ?></div><?php endif; ?>
+    <?php if ($st2['balance'] <= 0.004): ?><p class="muted">Your course fee is paid in full. Thank you.</p>
+    <?php elseif ($await2): ?><div class="alert ok">Your latest payment is waiting for confirmation.</div>
+    <?php else: ?><p class="muted">Pay the balance by bank transfer to <b><?= e(setting('bank_name')) ?></b>, account <b><?= e(setting('account_number')) ?></b> (<?= e(setting('account_name')) ?>), using <b><?= e($s['student_code']) ?></b> as the reference. Then tell us below. You can pay in instalments.</p>
+    <form method="post" enctype="multipart/form-data"><?= csrf_field() ?><input type="hidden" name="action" value="pay"><input type="hidden" name="e" value="<?= (int)$en['id'] ?>">
+      <div class="form-row"><div class="field"><label for="amount2">Amount you paid (<?= e(setting('currency')) ?>)</label><input id="amount2" name="amount" inputmode="decimal" required></div>
+      <div class="field"><label for="paid_on2">Date paid</label><input id="paid_on2" name="paid_on" type="date" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>"></div></div>
+      <div class="field"><label for="proof2">Proof of payment (optional)</label><input id="proof2" name="proof" type="file" accept=".pdf,.png,.jpg,.jpeg"></div>
+      <button class="btn btn-primary" type="submit">✅ I have made a payment</button></form><?php endif; ?>
+    <?php foreach ($subs2 as $p): ?><div class="sd-row"><span><b><?= e(money($p['amount'])) ?></b> · paid on <?= e(dt($p['paid_on'])) ?></span><span class="sd-pill <?= $p['status'] === 'Rejected' ? 'bad' : ($p['status'] === 'Confirmed' ? 'ok' : 'warn') ?>"><?= e($p['status'] === 'Pending' ? 'Awaiting confirmation' : $p['status']) ?></span></div><?php endforeach; ?>
+  </div><?php endif; ?>
 
   <?php $cv = cm_viewer(); if ($cv && $cv['t'] === 's'): $anl = array_slice(ann_for($cv, 3), 0, 3); $anN = ann_unread($cv); ?>
   <div class="sd-grid">

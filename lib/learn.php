@@ -199,11 +199,12 @@ function new_fee_invoice(int $studentId, int $enId, string $desc, float $amount)
     return $iid;
 }
 /** Creates the enrolment. With no fee to pay, it is activated straight away. Returns the enrolment id. */
-function create_enrollment(int $studentId, array $course): int {
+function create_enrollment(int $studentId, array $course, ?string $route = null): int {
     $first = !(int)qv("SELECT COUNT(*) FROM enrollments WHERE student_id=?", [$studentId]);
-    $fee = course_fee($course, $first);
-    $enId = run("INSERT INTO enrollments(student_id,course_id,status,cohort,applied_at) VALUES(?,?,?,?,?)", [$studentId, $course['id'], 'Pending', lcfg('cohort_label'), now()]);
-    if ($fee > 0) new_fee_invoice($studentId, $enId, 'Scholarship application fee: ' . $course['title'], $fee);
+    $direct = ($route ?? course_route($course)) === 'direct';   // normal paid enrolment: the invoice is the course fee, not the scholarship application fee
+    $fee = $direct ? max(0.0, (float)$course['fee']) : course_fee($course, $first);
+    $enId = run("INSERT INTO enrollments(student_id,course_id,status,cohort,applied_at,route) VALUES(?,?,?,?,?,?)", [$studentId, $course['id'], 'Pending', lcfg('cohort_label'), now(), $direct ? 'direct' : 'scholarship']);
+    if ($fee > 0) new_fee_invoice($studentId, $enId, ($direct ? 'Course fee: ' : 'Scholarship application fee: ') . $course['title'], $fee);
     // Nothing unlocks by itself: an admin must confirm the payment (or approve a fee-free application) first.
     return $enId;
 }
@@ -223,7 +224,7 @@ function learn_activate(int $enId, string $by): void {
     if (!$en['tutor_id']) { $t = tutors_for_course((int)$en['course_id']); if (count($t) === 1) run("UPDATE enrollments SET tutor_id=? WHERE id=?", [$t[0]['id'], $enId]); }
     log_act('student', (int)$en['student_id'], 'Activated for ' . $en['ctitle'] . ' by ' . $by);
     $s = q1("SELECT name,email FROM students WHERE id=?", [$en['student_id']]);
-    if ($s) learn_mail($s['email'], 'Your Empre scholarship is active: ' . $en['ctitle'],
+    if ($s) learn_mail($s['email'], ($en['route'] ?? '') === 'direct' ? 'Your Empre course is active: ' . $en['ctitle'] : 'Your Empre scholarship is active: ' . $en['ctitle'],
         'You are in, ' . explode(' ', $s['name'])[0] . '!',
         "Your payment has been confirmed and your student dashboard is now fully unlocked for {$en['ctitle']}.\n\nYou can now see your class schedule, download your assignments and upload your work for grading.", 'Open my dashboard', 'student-dash.php', 'good', 'Account active');
 }

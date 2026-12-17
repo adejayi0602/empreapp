@@ -32,7 +32,7 @@ if ($state === 'ok' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($old) { $sid = (int)$old['id']; $code = $old['student_code']; run("UPDATE students SET name=?,age=?,sex=?,location=?,phone=?,course_id=?,course_title=?,updated_at=? WHERE id=?", [$v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['phone'], $course['id'], $course['title'], now(), $sid]); }
         else { $r = create_student($d); $sid = $r['id']; $code = $r['code']; }
         run("UPDATE students SET password_hash=?, country='Nigeria' WHERE id=?", [password_hash($pw, PASSWORD_DEFAULT), $sid]);
-        $enId = create_enrollment($sid, $course);
+        $enId = create_enrollment($sid, $course, 'scholarship');   // an invited applicant is always on the scholarship route, even if the scholarship is paused later
         $fee = course_fee($course, true); run("UPDATE students SET fee=? WHERE id=?", [$fee, $sid]);
         run("UPDATE sch_applicants SET status='Enrolled', student_id=?, enrolled_at=?, token=NULL, name=?, age=?, sex=?, location=?, phone=?, updated_at=? WHERE id=?", [$sid, now(), $v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['phone'], now(), $ap['id']]);
         log_act('scholarship', (int)$ap['id'], "Enrolled as $code");
@@ -89,7 +89,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
   <?php if ($state === 'expired'): ?><h3>This enrolment link has expired</h3><p>Links stay valid for <?= (int)sch('link_days') ?> days. Contact us and we will send you a new one.</p><a class="btn btn-primary" href="scholarship-help.php?kind=<?= urlencode('I need a new enrolment link') ?>&c=<?= e(urlencode($ap['code'])) ?>&e=<?= e(urlencode($ap['email'])) ?>">Request a new link</a>
   <?php elseif ($state === 'enrolled'): ?><h3>You are already enrolled 🎓</h3><p>Your student account exists. Sign in to continue.</p><a class="btn btn-primary" href="student-login.php">Sign in</a>
   <?php elseif ($state === 'invalid'): ?><h3>We could not use that link</h3><p>The link may be incorrect or already used. Open the link from your congratulation email, or contact us for a new one.</p><a class="btn btn-primary" href="scholarship-help.php?kind=<?= urlencode('I need a new enrolment link') ?>">Contact support</a>
-  <?php else: ?><h3>Enrolment is by invitation</h3><p>To join the scholarship, apply and take the short assessment. If you are selected, we email you a private link to enrol.</p><a class="btn btn-primary" href="scholarship-apply.php">Apply for the scholarship</a> <a class="btn ghost" href="student-login.php">Student sign in</a><?php endif; ?>
+  <?php else: ?><h3>Enrolment is by invitation</h3><p>To join the scholarship, apply and take the short assessment. If you are selected, we email you a private link to enrol.</p><a class="btn btn-primary" href="scholarship-apply.php">Apply for the scholarship</a> <a class="btn ghost" href="training.php">Enrol directly in a course</a> <a class="btn ghost" href="student-login.php">Student sign in</a><?php endif; ?>
   </div>
 <?php endif; ?>
 </div></section>

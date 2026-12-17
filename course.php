@@ -36,14 +36,16 @@ $ic = fn($n) => '<svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use hre
   </div>
 
   <aside class="aside reveal d1">
-    <div class="price"><small>Course fee</small><?= $c['fee'] > 0 ? e(money($c['fee'])) : 'Contact us' ?></div>
+    <div class="price"><small>Course fee</small><?= $c['fee'] > 0 ? e(money($c['fee'])) : 'Contact us' ?><?php if (course_route($c) === 'scholarship' && $c['fee'] > 0): ?><small>Free on the scholarship</small><?php endif; ?></div>
     <dl>
       <?php foreach (['Duration' => $c['duration'], 'Delivery' => $c['mode'], 'Level' => $c['level'], 'Next start' => $c['start_info']] as $k => $v): if (!$v) continue; ?>
         <div><dt><?= e($k) ?></dt><dd><?= e($v) ?></dd></div>
       <?php endforeach; ?>
-      <div><dt>Payment</dt><dd>Full or installments</dd></div>
+      <div><dt>Payment</dt><dd><?= course_route($c) === 'scholarship' ? 'Scholarship: application fee only' : 'Full or installments' ?></dd></div>
     </dl>
-    <a class="btn btn-primary" href="scholarship-apply.php?c=<?= e($c['slug']) ?>">Apply for the scholarship <?= $ic('arrow') ?></a>
+    <?php [$ctaLabel, $ctaUrl, $ctaKind] = course_cta($c); ?>
+    <?php if ($ctaKind === 'closed'): ?><span class="btn btn-disabled"><?= e($ctaLabel) ?></span><?php else: ?><a class="btn btn-primary" href="<?= e($ctaUrl) ?>"><?= e($ctaLabel) ?> <?= $ic('arrow') ?></a><?php endif; ?>
+    <?php if ($ctaKind === 'scholarship'): ?><p class="help">Fully funded: tuition is free if you pass the short assessment.</p><?php endif; ?>
     <p class="help">Questions? <a href="contact.php">Talk to us</a></p>
   </aside>
 </div></section>

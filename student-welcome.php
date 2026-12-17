@@ -3,7 +3,7 @@ require __DIR__ . '/lib/bootstrap.php';
 $title = 'Welcome to Empre Academy | Empre Technologies'; $desc = 'Your student account has been created.'; $active = 'training.php';
 $w = $_SESSION['welcome'] ?? null;
 if (!$w) redirect(student_user() ? 'student-dash.php' : 'student-login.php');
-$first = explode(' ', trim($w['name']))[0]; $fee = (float)$w['fee'];
+$first = explode(' ', trim($w['name']))[0]; $fee = (float)$w['fee']; $direct = ($w['route'] ?? '') === 'direct';
 include __DIR__ . '/inc/head.php';
 ?>
 <section class="section wl-sec"><div class="container"><div class="wl-card">
@@ -14,7 +14,7 @@ include __DIR__ . '/inc/head.php';
   <div class="wl-id"><div><small>Your Student ID</small><b><?= e($w['code']) ?></b></div><div><small>Course applied for</small><b><?= e($w['course']) ?></b></div></div>
   <ol class="wl-steps">
     <li><span>1</span><div><b>Sign in</b><p>Use the email <b><?= e($w['email']) ?></b> and the password you just created.</p></div></li>
-    <li><span>2</span><div><b><?= $fee > 0 ? 'Pay the application fee' : 'Wait for confirmation' ?></b><p><?= $fee > 0 ? 'Pay <b>' . e(money($fee)) . '</b> by bank transfer. The account details are on your dashboard. Then tap “I have paid” on your dashboard. You can also send your proof on WhatsApp for faster approval.' : 'Our team will unlock your dashboard shortly.' ?></p></div></li>
+    <li><span>2</span><div><b><?= $fee > 0 ? ($direct ? 'Pay the course fee' : 'Pay the application fee') : 'Wait for confirmation' ?></b><p><?= $fee > 0 ? 'Pay <b>' . e(money($fee)) . '</b> by bank transfer. The account details are on your dashboard. Then tap “I have paid” on your dashboard. You can also send your proof on WhatsApp for faster approval.' : 'Our team will unlock your dashboard shortly.' ?></p></div></li>
     <li><span>3</span><div><b>Start learning 🚀</b><p>Once we confirm your payment, your classes, assignments and the Empre Acad Community unlock.</p></div></li>
   </ol>
   <a class="btn btn-primary wl-go" href="student-login.php">Proceed to sign in <?= svg_icon('arrow') ?></a>

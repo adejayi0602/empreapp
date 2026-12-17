@@ -25,7 +25,7 @@ const SEO_DEFAULTS = [
     's_facebook' => '', 's_x' => '', 's_youtube' => '', 's_tiktok' => '', 's_whatsapp' => '', 's_other' => '',
 ];
 /** Key => [label, noindex?] pages that are never offered to search engines. */
-const SEO_PRIVATE_SCRIPTS = ['apply.php', 'assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'portal.php', 'portal-app.php', 'portal-login.php', 'portal-file.php', 'portal-logout.php', 'enroll.php', 'enroll-success.php', 'student-login.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
+const SEO_PRIVATE_SCRIPTS = ['apply.php', 'assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'portal.php', 'portal-app.php', 'portal-login.php', 'portal-file.php', 'portal-logout.php', 'enroll.php', 'enrol-direct.php', 'enroll-success.php', 'student-login.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
 const SEO_STATIC_PAGES = [
     'index.php'    => ['Home', 'index.php'],
     'about.php'    => ['About Us', 'about.php'],

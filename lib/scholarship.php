@@ -7,7 +7,7 @@ const SCH_SECTIONS = ['verbal' => 'Verbal', 'quantitative' => 'Quantitative', 'c
 const SCH_DEFAULTS = [
     'dates_on' => '1', 'open_date' => '2026-12-23', 'close_date' => '2027-01-22', 'late_close_date' => '2027-01-30',
     'cutoff' => '40', 'minutes' => '60', 'per_section' => '8', 'link_days' => '15', 'apply_cap' => '500',
-    'waitlist_url' => '', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
+    'waitlist_url' => '', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
 ];
 function sch(string $k): string {
     $v = qv("SELECT v FROM settings WHERE k=?", ['sch_' . $k]);
@@ -30,6 +30,7 @@ function scholarship_schema(PDO $pdo): void {
       status TEXT DEFAULT 'Open', assigned_to INTEGER, reply TEXT DEFAULT '', created_at TEXT, updated_at TEXT);
     ");
     learn_add_cols($pdo, 'courses', ['assess_cutoff' => 'INTEGER']);
+    learn_add_cols($pdo, 'enrollments', ['route' => "TEXT DEFAULT 'scholarship'"]);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
         $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort) VALUES(NULL,?,?,?,?,?,?,?,1,?)");
         foreach ((require __DIR__ . '/scholarship_bank.php') as $i => $r) {
@@ -54,6 +55,25 @@ function sch_window(): array {
         return ['state' => 'closed', 'msg' => 'Applications for this cohort have closed.'];
     }
     return ['state' => 'open', 'msg' => ''];
+}
+/** How a course is enrolled right now: 'scholarship' (apply, assess, invited link), 'direct' (sign up and pay the course fee) or 'closed'.
+ *  A course that is not on the scholarship is always direct. A scholarship course goes direct (or closed, per the fallback setting)
+ *  when the scholarship is paused or its application period has ended. Before the opening date and at the cap it stays scholarship. */
+function course_route(array $c): string {
+    if (empty($c['scholarship'])) return 'direct';
+    if (in_array(sch_window()['state'], ['off', 'closed'], true)) return sch('fallback') === 'closed' ? 'closed' : 'direct';
+    return 'scholarship';
+}
+function sch_is_live(): bool { return !in_array(sch_window()['state'], ['off', 'closed'], true); }
+/** A direct enrolment charges the course fee, so a course with no fee set cannot be self-enrolled. */
+function course_direct_ready(array $c): bool { return (float)$c['fee'] > 0; }
+/** The call-to-action for a course: [label, url, kind]. kind is scholarship | direct | contact | closed. */
+function course_cta(array $c): array {
+    $r = course_route($c);
+    if ($r === 'scholarship') return ['Apply for the scholarship', 'scholarship-apply.php?c=' . $c['slug'], 'scholarship'];
+    if ($r === 'closed') return ['Not enrolling right now', 'contact.php', 'closed'];
+    if (!course_direct_ready($c)) return ['Contact us to enrol', 'contact.php', 'contact'];
+    return ['Enrol now', 'enrol-direct.php?c=' . $c['slug'], 'direct'];
 }
 function sch_cutoff(int $courseId): int {
     $c = qv("SELECT assess_cutoff FROM courses WHERE id=?", [$courseId]);

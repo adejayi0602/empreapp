@@ -10,6 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $se = trim(post('support_email', 120)); if ($se !== '' && !filter_var($se, FILTER_VALIDATE_EMAIL)) $err[] = 'Enter a valid support email.';
     if ($err) flash(implode(' ', array_unique($err)), 'fail');
     else {
+        save_setting('apply_open', post('apply_open', 1) === '1' ? '1' : '0'); sch_set('fallback', post('fallback', 8) === 'closed' ? 'closed' : 'direct');
         sch_set('dates_on', post('dates_on', 1) === '1' ? '1' : '0'); sch_set('open_date', $o); sch_set('close_date', $c); sch_set('late_close_date', $l);
         sch_set('cutoff', (string)max(0, min(100, (int)post('cutoff', 3)))); sch_set('minutes', (string)max(5, min(240, (int)post('minutes', 4)))); sch_set('per_section', (string)max(1, min(30, (int)post('per_section', 3))));
         sch_set('link_days', (string)max(1, min(90, (int)post('link_days', 3)))); sch_set('apply_cap', (string)max(0, (int)post('apply_cap', 6)));
@@ -23,6 +24,8 @@ $win = sch_window(); admin_head('Intake settings', 'asettings'); ?>
 <p class="muted">Applications right now: <b><?= e($win['state']) ?></b><?= $win['msg'] ? ' · ' . e($win['msg']) : '' ?>. <?= sch_count_applicants() ?> application(s) received.</p>
 <form method="post" class="grid g2"><?= csrf_field() ?>
 <div class="card" style="margin:0"><h3>Application window</h3>
+  <div class="f"><label>Scholarship</label><select name="apply_open"><option value="1" <?= lcfg('apply_open') === '1' ? 'selected' : '' ?>>On: scholarship courses use the application and assessment</option><option value="0" <?= lcfg('apply_open') !== '1' ? 'selected' : '' ?>>Paused</option></select></div>
+  <div class="f"><label>When the scholarship is paused or its dates have ended, scholarship courses</label><select name="fallback"><option value="direct" <?= sch('fallback') !== 'closed' ? 'selected' : '' ?>>Switch to normal enrolment (student pays the course fee)</option><option value="closed" <?= sch('fallback') === 'closed' ? 'selected' : '' ?>>Show "not enrolling right now"</option></select><small class="muted">Courses that are not on the scholarship always use normal enrolment. Set which is which on each course.</small></div>
   <div class="f"><label>Use these dates to open and close the form</label><select name="dates_on"><option value="1" <?= sch('dates_on') === '1' ? 'selected' : '' ?>>Yes, follow the dates</option><option value="0" <?= sch('dates_on') === '0' ? 'selected' : '' ?>>No, keep it open (the Open/Closed switch in Scholarship settings still applies)</option></select></div>
   <div class="row"><div class="f"><label>Opens</label><input type="date" name="open_date" value="<?= e(sch('open_date')) ?>"></div><div class="f"><label>Closes</label><input type="date" name="close_date" value="<?= e(sch('close_date')) ?>"></div><div class="f"><label>Late registration ends</label><input type="date" name="late_close_date" value="<?= e(sch('late_close_date')) ?>"></div></div>
   <div class="f"><label>Stop taking applications at (number)</label><input type="number" name="apply_cap" min="0" value="<?= (int)sch('apply_cap') ?>"><small class="muted">The form closes by itself at this number. Raise it to take more, or 0 for no limit.</small></div></div>

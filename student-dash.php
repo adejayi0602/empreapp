@@ -11,7 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $en && (int)$en['student_id'] === (
     if ($a === 'pay' && $en['status'] === 'Pending') {
         $inv = q1("SELECT * FROM invoices WHERE enrollment_id=? AND student_id=? AND kind='application_fee' AND status<>'Cancelled'", [$en['id'], $s['id']]);
         $ref = $s['student_code']; $paid = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('paid_on', 10)) ? post('paid_on', 10) : date('Y-m-d');
-        if (!$inv) $errors['pay'] = 'No application fee is due for this course.';
+        if (!$inv) $errors['pay'] = 'No payment is due for this course.';
         elseif ((int)qv("SELECT COUNT(*) FROM payments WHERE invoice_id=? AND status='Pending' AND by_student=1", [$inv['id']])) $errors['pay'] = 'You have already submitted a payment. Our team is checking it.';
         elseif (throttled('pay:' . $s['id'], 5, 86400)) $errors['pay'] = 'Too many submissions today. Please contact us if you need help.';
         else {
@@ -52,22 +52,23 @@ if (!$en): ?>
     $subs = q("SELECT * FROM payments WHERE invoice_id=? AND by_student=1 ORDER BY id DESC", [$inv['id'] ?? 0]);
     $awaiting = (bool)array_filter($subs, fn($p) => $p['status'] === 'Pending');
     $lastPaid = $subs ? $subs[0]['paid_on'] : '';
-    $waMsg = "Hello Empre Technologies, I am {$s['name']} ({$s['student_code']}). " . ($inv ? 'I have paid the application fee of ' . money($inv['amount']) . ' for ' . $en['ctitle'] . ($lastPaid ? ' on ' . date('j M Y', strtotime($lastPaid)) : '') . '. Please confirm my payment.' : 'Please approve my application for ' . $en['ctitle'] . '.');
+    $dir = ($en['route'] ?? '') === 'direct'; $feeWord = $dir ? 'course fee' : 'application fee';
+    $waMsg = "Hello Empre Technologies, I am {$s['name']} ({$s['student_code']}). " . ($inv ? 'I have paid the ' . $feeWord . ' of ' . money($inv['amount']) . ' for ' . $en['ctitle'] . ($lastPaid ? ' on ' . date('j M Y', strtotime($lastPaid)) : '') . '. Please confirm my payment.' : 'Please approve my application for ' . $en['ctitle'] . '.');
     $waUrl = wa_link($waMsg);
 ?>
-  <div class="sd-lock"><b>Your <?= e($en['ctitle']) ?> dashboard is locked.</b> <?= $inv ? 'Pay the application fee and our team will confirm it to unlock your classes, assignments, community and certificate.' : 'Our team will review and approve your application to unlock your classes, assignments, community and certificate.' ?> Your profile is open now.</div>
+  <div class="sd-lock"><b>Your <?= e($en['ctitle']) ?> dashboard is locked.</b> <?= $inv ? 'Pay the ' . $feeWord . ' and our team will confirm it to unlock your classes, assignments, community and certificate.' : 'Our team will review and approve your application to unlock your classes, assignments, community and certificate.' ?> Your profile is open now.</div>
   <div class="sd-grid">
     <?php if ($inv): ?><div class="sd-card">
-      <h2>Application fee</h2>
+      <h2><?= $dir ? 'Course fee' : 'Application fee' ?></h2>
       <p class="sd-big"><?= $inv ? e(money($inv['amount'])) : '—' ?></p>
-      <p class="muted"><?= e(lcfg('pay_note')) ?></p>
+      <p class="muted"><?= e($dir ? 'Pay the course fee by bank transfer, then tell us below that you have paid. Your classes unlock once our team confirms the payment.' : lcfg('pay_note')) ?></p>
       <dl class="sd-kv">
         <dt>Bank</dt><dd><?= e(setting('bank_name') ?: 'To be announced, please contact us') ?></dd>
         <dt>Account name</dt><dd><?= e(setting('account_name')) ?></dd>
         <dt>Account number</dt><dd><b><?= e(setting('account_number') ?: '—') ?></b></dd>
         <dt>Payment reference</dt><dd><b><?= e($s['student_code']) ?></b> <span class="muted">(use your Student ID)</span></dd>
       </dl>
-    </div><?php else: ?><div class="sd-card"><h2>⏳ Awaiting approval</h2><p>No application fee is due for this course. An Empre administrator will approve your application and unlock your dashboard shortly.</p><?php if ($waUrl): ?><p><a class="btn btn-wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener">💬 Message us on WhatsApp</a></p><?php endif; ?></div><?php endif; ?>
+    </div><?php else: ?><div class="sd-card"><h2>⏳ Awaiting approval</h2><p>No payment is due for this course. An Empre administrator will approve your application and unlock your dashboard shortly.</p><?php if ($waUrl): ?><p><a class="btn btn-wa" href="<?= e($waUrl) ?>" target="_blank" rel="noopener">💬 Message us on WhatsApp</a></p><?php endif; ?></div><?php endif; ?>
     <?php if ($inv): ?><div class="sd-card">
       <h2>I have paid</h2>
       <?php if (isset($errors['pay'])): ?><div class="alert fail"><?= e($errors['pay']) ?></div><?php endif; ?>

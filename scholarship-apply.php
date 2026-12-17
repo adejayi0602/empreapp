@@ -1,7 +1,8 @@
 <?php
 require __DIR__ . '/lib/bootstrap.php';
 $title = 'Apply for the Empre Scholarship | Empre Technologies Academy'; $desc = 'Apply for the fully funded Empre Technologies Academy scholarship, then take a short assessment.'; $active = 'training.php';
-$courses = active_courses(); $pre = course_by_slug((string)($_GET['c'] ?? ''));
+$courses = array_values(array_filter(active_courses(), fn($c) => course_route($c) === 'scholarship')); $pre = course_by_slug((string)($_GET['c'] ?? ''));
+if ($pre && course_route($pre) !== 'scholarship') $pre = null;   // a course that is not on the scholarship is enrolled normally from its own page
 $errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => ''];
 $win = sch_window(); $accepting = in_array($win['state'], ['open', 'late'], true);
 
@@ -17,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($v['sex'], SEXES, true)) $errors['sex'] = 'Please select an option.';
     if (mb_strlen($v['location']) < 2) $errors['location'] = 'Please tell us where you are located.';
     $course = ctype_digit($v['course_id']) ? q1("SELECT * FROM courses WHERE id=? AND active=1", [(int)$v['course_id']]) : null;
+    if ($course && course_route($course) !== 'scholarship') $course = null;
     if (!$course) $errors['course_id'] = 'Please select a course.';
     if (!filter_var($v['email'], FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Enter a valid email address.';
     if (!preg_match('/^\+?[0-9][0-9 \-()]{6,18}$/', $v['phone'])) $errors['phone'] = 'Enter a valid phone number.';
@@ -56,7 +58,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
     <h3>Scholarship application</h3>
     <p>All fields are required. An application fee applies once you are selected, and tuition is waived for all courses.</p>
     <?php if (isset($errors['form'])): ?><div class="alert fail"><?= e($errors['form']) ?></div><?php endif; ?>
-    <?php if (!$accepting): ?><div class="alert warn"><b><?= $win['state'] === 'before' ? 'Not open yet.' : 'Applications are not open.' ?></b> <?= e($win['msg']) ?></div>
+    <?php if (!$accepting): ?><div class="alert warn"><b><?= $win['state'] === 'before' ? 'Not open yet.' : 'Applications are not open.' ?></b> <?= e($win['msg']) ?><?= in_array($win['state'], ['off', 'closed'], true) && sch('fallback') !== 'closed' ? ' You can still <a href="training.php"><b>enrol directly in a course</b></a>.' : '' ?></div>
     <?php elseif ($win['state'] === 'late'): ?><div class="alert warn"><b>Late registration.</b> <?= e($win['msg']) ?></div><?php endif; ?>
     <?php if ($accepting): ?>
     <form method="post" action="scholarship-apply.php<?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>

@@ -26,7 +26,7 @@ include __DIR__ . '/inc/head.php';
         <?php if ($c['duration']): ?><span class="chip"><svg class="ic" viewBox="0 0 24 24"><use href="#i-clock"/></svg><?= e($c['duration']) ?></span><?php endif; ?>
         <?php if ($c['mode']): ?><span class="chip"><svg class="ic" viewBox="0 0 24 24"><use href="#i-globe"/></svg><?= e($c['mode']) ?></span><?php endif; ?>
       </div>
-      <div class="fee-line"><?= $c['fee'] > 0 ? e(money($c['fee'])) : '<small>Contact us for course fee</small>' ?></div>
+      <div class="fee-line"><?php if (course_route($c) === 'scholarship'): ?><span class="chip">🎓 Scholarship</span> <?php endif; ?><?= $c['fee'] > 0 ? e(money($c['fee'])) : '<small>Contact us for course fee</small>' ?></div>
       <span class="more">View details &amp; enrol <svg class="ic" viewBox="0 0 24 24"><use href="#i-arrow"/></svg></span>
     </a>
   <?php endforeach; ?>

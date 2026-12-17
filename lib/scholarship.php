@@ -38,7 +38,7 @@ function scholarship_schema(PDO $pdo): void {
         if ((string)$pdo->query("SELECT v FROM settings WHERE k='apply_open'")->fetchColumn() === '0') $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('sch_master','off')");
         $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('enrol_override_migrated','1')");
     }
-    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0']);
+    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT']);
     learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
         $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort) VALUES(NULL,?,?,?,?,?,?,?,1,?)");

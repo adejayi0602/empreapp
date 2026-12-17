@@ -146,7 +146,9 @@ function brand_send_html(string $to, string $subject, string $html, string $text
     $h = ['From' => 'Empre Technologies <' . FROM_EMAIL . '>', 'Reply-To' => support_inbox(), 'MIME-Version' => '1.0', 'Content-Type' => 'multipart/alternative; boundary="' . $b . '"'];
     $body = "--$b\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($text))
           . "--$b\r\nContent-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($html)) . "--$b--";
-    return @mail($to, '=?UTF-8?B?' . base64_encode(line($subject)) . '?=', $body, $h);
+    $subj = '=?UTF-8?B?' . base64_encode(line($subject)) . '?=';
+    // -f sets the envelope sender to our own domain, which helps SPF/DMARC; if the host refuses the flag, send without it
+    return @mail($to, $subj, $body, $h, '-f' . FROM_EMAIL) || @mail($to, $subj, $body, $h);
 }
 function log_mail(string $to, string $subject, string $tpl, string $status, string $html, string $text): int {
     return run("INSERT INTO mail_log(to_email,subject,template,status,body_html,body_text,sent_by,created_at) VALUES(?,?,?,?,?,?,?,?)",

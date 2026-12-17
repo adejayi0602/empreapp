@@ -6,6 +6,7 @@ if (student_user()) redirect('student-courses.php');
 $tok = (string)($_GET['t'] ?? $_POST['t'] ?? '');
 if ($tok === '') { require __DIR__ . '/lib/direct_signup.php'; exit; }   // no invitation link: normal sign-up for courses that are open for it
 $ap = $tok !== '' ? sch_by_token($tok) : null;
+if ($ap && empty($ap['link_opened_at'])) run("UPDATE sch_applicants SET link_opened_at=? WHERE id=?", [now(), $ap['id']]);   // first click on the emailed link proves the email arrived
 $state = $tok === '' ? 'none' : (!$ap ? 'invalid' : ($ap['status'] === 'Enrolled' || $ap['student_id'] ? 'enrolled' : (strtotime((string)$ap['token_expires']) < time() ? 'expired' : 'ok')));
 $errors = []; $v = $ap ? ['name' => $ap['name'], 'age' => (string)$ap['age'], 'sex' => $ap['sex'], 'location' => $ap['location'], 'email' => $ap['email'], 'phone' => $ap['phone']] : [];
 $course = $ap ? q1("SELECT * FROM courses WHERE id=? AND active=1", [$ap['course_id']]) : null;

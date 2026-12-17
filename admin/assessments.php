@@ -60,7 +60,7 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <select name="status"><option value="">Any status</option><?php foreach ($STAT as $s): ?><option <?= $fs === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
 <select name="result"><option value="">Any score</option><option value="above" <?= $fr === 'above' ? 'selected' : '' ?>>At or above cut-off</option><option value="below" <?= $fr === 'below' ? 'selected' : '' ?>>Below cut-off</option></select>
 <input type="date" name="from" value="<?= e($fa) ?>" title="Applied from"><input type="date" name="to" value="<?= e($fb) ?>" title="Applied to">
-<button class="btn dark">Filter</button><a class="btn ghost" href="?<?= e($qs . ($qs ? '&' : '')) ?>export=csv">Export CSV</a></form>
+<button class="btn dark">Filter</button><a class="btn ghost" href="?<?= e($qs . ($qs ? '&' : '')) ?>export=csv">Export CSV</a><a class="btn ghost" href="assessment-emails.php">📧 Emails sent &amp; delivery</a></form>
 <form method="post" id="bulk" class="card"><?= csrf_field() ?>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
 <b>With selected:</b>

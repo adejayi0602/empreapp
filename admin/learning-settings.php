@@ -5,7 +5,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $money = fn($k) => number_format(max(0, round((float)str_replace(',', '', post($k, 12)), 2)), 2, '.', '');
     save_setting('app_fee', $money('app_fee')); save_setting('app_fee_extra', $money('app_fee_extra')); save_setting('direct_min_pct', (string)max(1, min(100, (int)post('direct_min_pct', 3))));
     save_setting('unlock_days', (string)max(0, min(365, (int)post('unlock_days', 4)))); save_setting('pass_mark', (string)max(1, min(100, (int)post('pass_mark', 3))));
-    save_setting('cohort_label', line(post('cohort_label', 60)) ?: 'Cohort 1'); save_setting('apply_open', post('apply_open', 1) === '1' ? '1' : '0');
+    save_setting('cohort_label', line(post('cohort_label', 60)) ?: 'Cohort 1');
     save_setting('pay_note', trim(post('pay_note', 500))); save_setting('whatsapp', line(post('whatsapp', 25)));
     foreach (['bank_name', 'account_name', 'account_number'] as $k) save_setting($k, line(post($k, 100)));
     log_act('settings', 0, 'Scholarship settings updated'); flash('Scholarship settings saved.'); redirect('learning-settings.php');
@@ -25,6 +25,6 @@ admin_head('Scholarship settings', 'learnsettings'); ?>
   <div class="f"><label>Default pass mark (%)</label><input type="number" name="pass_mark" min="1" max="100" value="<?= (int)lcfg('pass_mark') ?>"></div></div></div>
 <div class="card" style="margin:0"><h3>Intake</h3>
   <div class="f"><label>Current cohort name</label><input name="cohort_label" maxlength="60" value="<?= e(lcfg('cohort_label')) ?>"><small class="muted">Printed on new students' records.</small></div>
-  <div class="f"><label>Scholarship applications</label><select name="apply_open"><option value="1" <?= lcfg('apply_open') === '1' ? 'selected' : '' ?>>Open</option><option value="0" <?= lcfg('apply_open') !== '1' ? 'selected' : '' ?>>Closed</option></select></div></div>
+  <p class="muted small">Scholarship on or off for all courses is set on the <a href="index.php">Admin dashboard</a>. Individual courses can override it under Courses.</p>
 <div style="grid-column:1/-1"><button class="btn">Save settings</button> <a class="btn ghost" href="certificates.php">Certificate template and CEO signature →</a></div></form>
 <?php admin_foot();

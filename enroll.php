@@ -3,7 +3,9 @@ require __DIR__ . '/lib/bootstrap.php';
 $title = 'Apply for the Scholarship | Empre Technologies Training'; $desc = 'Apply for an Empre Technologies scholarship course and get your student dashboard.'; $active = 'training.php';
 if (student_user()) redirect('student-courses.php');
 // Enrolment is by private invitation: the link in the congratulation email carries a token that belongs to one selected applicant.
-$tok = (string)($_GET['t'] ?? $_POST['t'] ?? ''); $ap = $tok !== '' ? sch_by_token($tok) : null;
+$tok = (string)($_GET['t'] ?? $_POST['t'] ?? '');
+if ($tok === '') { require __DIR__ . '/lib/direct_signup.php'; exit; }   // no invitation link: normal sign-up for courses that are open for it
+$ap = $tok !== '' ? sch_by_token($tok) : null;
 $state = $tok === '' ? 'none' : (!$ap ? 'invalid' : ($ap['status'] === 'Enrolled' || $ap['student_id'] ? 'enrolled' : (strtotime((string)$ap['token_expires']) < time() ? 'expired' : 'ok')));
 $errors = []; $v = $ap ? ['name' => $ap['name'], 'age' => (string)$ap['age'], 'sex' => $ap['sex'], 'location' => $ap['location'], 'email' => $ap['email'], 'phone' => $ap['phone']] : [];
 $course = $ap ? q1("SELECT * FROM courses WHERE id=? AND active=1", [$ap['course_id']]) : null;

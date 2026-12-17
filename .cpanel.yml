@@ -6,8 +6,6 @@ deployment:
     # Website code only (build tools, README and git files are not copied)
     - /bin/cp -R admin assets inc lib $DEPLOYPATH
     - /bin/cp *.php .htaccess robots.txt $DEPLOYPATH
-    # HR and Careers were removed from the website: delete the old copies from the live site (the copy steps above never delete)
-    - cd $DEPLOYPATH && /bin/rm -f careers.php job.php apply.php portal.php portal-app.php portal-file.php portal-login.php portal-logout.php admin/application-file.php admin/application.php admin/applications.php admin/careers-emails.php admin/careers-form.php admin/careers-maillog.php admin/hr.php admin/job-edit.php admin/jobs.php admin/onboarding-template.php admin/onboarding-view.php admin/onboarding.php admin/pipeline.php lib/careers.php lib/hr.php
     # data/ holds the live database and uploaded CVs: never overwritten
     - /bin/mkdir -p $DEPLOYPATH/data
     - /bin/cp -n data/.htaccess data/index.html $DEPLOYPATH/data/

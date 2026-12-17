@@ -12,7 +12,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif (course_route($c) === 'direct' && !course_direct_ready($c)) flash('Please contact us to enrol in that course.', 'err');
     elseif (course_route($c) === 'direct' && $s['unlock_override'] !== null && $s['unlock_override'] !== '' && (int)$s['unlock_override'] === 0) flash('An administrator has paused new course applications on your account. Please contact us.', 'err');
     elseif (course_route($c) === 'scholarship' && !$second['ok']) flash($second['why'] ?: 'You cannot apply for another course yet.', 'err');
-    elseif (course_route($c) === 'scholarship' && lcfg('apply_open') !== '1') flash('Scholarship applications are closed at the moment.', 'err');
     else {
         $enId = create_enrollment((int)$s['id'], $c);
         log_act('student', (int)$s['id'], 'Applied for another course: ' . $c['title']);

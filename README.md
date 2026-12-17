@@ -85,3 +85,9 @@ Generated automatically: `sitemap.xml`, `robots.txt`, `llms.txt`, per-page canon
 - **Second course:** unlocks `unlock_days` (30) after payment confirmation; Super Admin can force open/hold per student.
 - **Certificates** are print / Save-as-PDF HTML with a public check at `verify.php?c=CERT-…`.
 - Uploads live in `data/uploads/` (web-blocked) and are served only via permission-checked scripts. Test emails once on the live host.
+
+## Enrolment: master setting, per-course override, bulk actions
+- **Master setting** (Admin dashboard): *All training on scholarship* or *Scholarship off (normal paid enrolment)*. Only the Super Admin can change it; other staff with course or intake access **request** a change, and the Super Admin approves or declines it on the dashboard. Every change is logged.
+- **Per course** (Admin → Courses → edit): *Follow the master setting* (default), *Scholarship*, or *Normal paid enrolment*. A course's own setting beats the master. Tick several courses on the Courses page to change enrolment, publish/hide, course fee, application fee or assessment cut-off in one go.
+- **enroll.php**: with an invitation link it is the scholarship enrolment (always on scholarship terms). Without a link it is the normal sign-up for courses set to normal enrolment, or "enrolment is by invitation" when every course is on the scholarship.
+- When a scholarship course's application dates have ended it falls back to normal enrolment (or closes), per Intake settings.

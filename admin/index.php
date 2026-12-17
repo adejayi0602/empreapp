@@ -29,6 +29,27 @@ admin_head('Dashboard', 'dashboard'); ?>
 <?php if (can('billing.manage') && ($pq = (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'"))): ?>
 <div class="card" style="border-left:6px solid #F77F00;background:#fff7ea;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">💳 <?= $pq ?> student payment<?= $pq > 1 ? 's' : '' ?> waiting to be confirmed</b><br><span class="muted">Students have said they paid the application fee. Confirm to unlock their dashboards.</span></div><a class="btn" href="pay-queue.php">Review payments</a></div>
 <?php endif; ?>
+<?php if (is_super() || can('courses.edit') || can('assess.manage')): $em = enrol_master(); $ec = enrol_counts(); $myId = (int)(admin_user()['id'] ?? 0);
+  $pend = q("SELECT * FROM enrol_requests WHERE status='Pending' ORDER BY id"); $mine = $myId ? q1("SELECT * FROM enrol_requests WHERE requested_by_id=? ORDER BY id DESC LIMIT 1", [$myId]) : null; $flip = $em === 'on' ? 'off' : 'on'; ?>
+<div class="card" style="border-left:6px solid <?= $em === 'on' ? '#F77F00' : '#373434' ?>;margin-bottom:18px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+    <div><b style="font-size:17px">🎓 Training enrolment: master setting</b><br>
+      <span style="font-size:20px;font-weight:800;color:<?= $em === 'on' ? '#B85A00' : '#373434' ?>"><?= $em === 'on' ? 'All training on scholarship' : 'Scholarship off: normal paid enrolment' ?></span><br>
+      <span class="muted"><?= (int)$ec['scholarship'] ?> course(s) on the scholarship · <?= (int)$ec['direct'] ?> normal · <?= (int)$ec['closed'] ?> closed · <?= (int)$ec['own'] ?> with their own setting (these ignore the master) · <a href="courses.php">Manage courses</a></span></div>
+    <?php if (is_super()): ?><form method="post" action="enrol-mode.php" onsubmit="return confirm('<?= $flip === 'off' ? 'Switch the scholarship OFF for all courses that follow the master setting? They will enrol normally and pay the course fee. Invited applicants keep their scholarship link.' : 'Switch ALL courses that follow the master setting to the scholarship? Visitors will apply and take the assessment instead of signing up directly.' ?>')"><?= csrf_field() ?><input type="hidden" name="action" value="set"><input type="hidden" name="to" value="<?= $flip ?>"><button class="btn"><?= $flip === 'off' ? 'Turn scholarship OFF for all' : 'Turn scholarship ON for all' ?></button></form><?php endif; ?>
+  </div>
+  <?php if (!is_super()): ?>
+    <form method="post" action="enrol-mode.php" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-top:12px"><?= csrf_field() ?><input type="hidden" name="action" value="request"><input type="hidden" name="to" value="<?= $flip ?>">
+      <div class="f" style="margin:0;flex:1;min-width:240px"><label>Only the Super Admin can change this. Ask for: <b><?= $flip === 'off' ? 'scholarship OFF for all' : 'scholarship ON for all' ?></b></label><input name="reason" maxlength="300" placeholder="Reason for the request" required></div><button class="btn sm">Request approval</button></form>
+    <?php if ($mine): ?><p class="small muted" style="margin:8px 0 0">Your last request: <b><?= e($mine['status']) ?></b> (<?= e($mine['to_mode'] === 'on' ? 'scholarship on' : 'scholarship off') ?>, <?= e(dt($mine['created_at'], 'j M, g:ia')) ?>)</p><?php endif; ?>
+  <?php endif; ?>
+  <?php if (is_super() && $pend): foreach ($pend as $r): ?>
+    <form method="post" action="enrol-mode.php" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;background:#fff7ea;border-radius:10px"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+      <span style="flex:1;min-width:240px"><b><?= e($r['requested_by']) ?></b> asks to turn the scholarship <b><?= $r['to_mode'] === 'on' ? 'ON' : 'OFF' ?></b> for all.<br><span class="muted small"><?= e($r['reason']) ?> · <?= e(dt($r['created_at'], 'j M, g:ia')) ?></span></span>
+      <button class="btn sm" name="action" value="approve">Approve</button><button class="btn sm ghost" name="action" value="decline">Decline</button></form>
+  <?php endforeach; endif; ?>
+</div>
+<?php endif; ?>
 <?php if (can('assess.manage')): $sa = (int)qv("SELECT COUNT(*) FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE a.status='Scored' AND a.score >= COALESCE(c.assess_cutoff, ?)", [(int)sch('cutoff')]); $st = (int)qv("SELECT COUNT(*) FROM sch_tickets WHERE status='Open'"); if ($sa || $st): ?>
 <div class="card" style="border-left:6px solid #373434;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">📝 Scholarship intake</b><br><span class="muted"><?= $sa ?> applicant<?= $sa === 1 ? '' : 's' ?> above the cut-off waiting for a decision · <?= $st ?> open support request<?= $st === 1 ? '' : 's' ?></span></div><div><a class="btn" href="assessments.php">Review assessments</a> <a class="btn ghost" href="support-tickets.php">Support requests</a></div></div>
 <?php endif; endif; ?>

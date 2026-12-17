@@ -31,6 +31,13 @@ function scholarship_schema(PDO $pdo): void {
     ");
     learn_add_cols($pdo, 'courses', ['assess_cutoff' => 'INTEGER']);
     learn_add_cols($pdo, 'enrollments', ['route' => "TEXT DEFAULT 'scholarship'"]);
+    learn_add_cols($pdo, 'courses', ['enrol_override' => 'TEXT']);   // NULL = follow the master setting; 'scholarship' or 'direct' = this course decides for itself
+    $pdo->exec("CREATE TABLE IF NOT EXISTS enrol_requests(id INTEGER PRIMARY KEY AUTOINCREMENT, requested_by TEXT, requested_by_id INTEGER, from_mode TEXT, to_mode TEXT, reason TEXT, status TEXT DEFAULT 'Pending', decided_by TEXT, decided_at TEXT, created_at TEXT)");
+    if (!$pdo->query("SELECT 1 FROM settings WHERE k='enrol_override_migrated'")->fetch()) {   // one-time move from the old per-course tick box and the old pause switch
+        $pdo->exec("UPDATE courses SET enrol_override='direct' WHERE scholarship=0");
+        if ((string)$pdo->query("SELECT v FROM settings WHERE k='apply_open'")->fetchColumn() === '0') $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('sch_master','off')");
+        $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('enrol_override_migrated','1')");
+    }
     learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0']);
     learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
@@ -46,7 +53,6 @@ function scholarship_schema(PDO $pdo): void {
 function sch_count_applicants(): int { return (int)qv("SELECT COUNT(*) FROM sch_applicants"); }
 /** state: off | before | open | late | closed | full */
 function sch_window(): array {
-    if (lcfg('apply_open') !== '1') return ['state' => 'off', 'msg' => 'Scholarship applications are closed at the moment. Please check back soon.'];
     $cap = (int)sch('apply_cap');
     if ($cap > 0 && sch_count_applicants() >= $cap) return ['state' => 'full', 'msg' => 'We have received the maximum number of applications for this cohort. Please follow @empre_technologies for the next intake.'];
     if (sch('dates_on') === '1') {
@@ -58,15 +64,40 @@ function sch_window(): array {
     }
     return ['state' => 'open', 'msg' => ''];
 }
+/** Counts of published courses by how they enrol right now: ['scholarship' => n, 'direct' => n, 'closed' => n, 'own' => courses with their own setting]. */
+function enrol_counts(): array {
+    $r = ['scholarship' => 0, 'direct' => 0, 'closed' => 0, 'own' => 0, 'total' => 0];
+    foreach (active_courses() as $c) { $r[course_route($c)]++; $r['total']++; if (!empty($c['enrol_override'])) $r['own']++; }
+    return $r;
+}
+/** Sets the master setting and records who did it. */
+function enrol_set_master(string $to, string $by): void {
+    $to = $to === 'off' ? 'off' : 'on'; $from = enrol_master();
+    save_setting('sch_master', $to);
+    if ($from !== $to) log_act('settings', 0, 'Master enrolment setting changed from ' . $from . ' to ' . $to . ' by ' . $by . ($to === 'on' ? ' (courses follow the scholarship)' : ' (courses follow normal paid enrolment)'));
+}
+/** The master setting: 'on' = every course is on the scholarship unless it says otherwise; 'off' = every course enrols normally unless it says otherwise. */
+function enrol_master(): string { return (string)qv("SELECT v FROM settings WHERE k='sch_master'") === 'off' ? 'off' : 'on'; }
+/** What a course is set to before dates and capacity are considered: its own override if it has one, otherwise the master setting. */
+function course_mode(array $c): string {
+    $o = $c['enrol_override'] ?? null;
+    if ($o === 'scholarship' || $o === 'direct') return $o;
+    return enrol_master() === 'on' ? 'scholarship' : 'direct';
+}
 /** How a course is enrolled right now: 'scholarship' (apply, assess, invited link), 'direct' (sign up and pay the course fee) or 'closed'.
- *  A course that is not on the scholarship is always direct. A scholarship course goes direct (or closed, per the fallback setting)
- *  when the scholarship is paused or its application period has ended. Before the opening date and at the cap it stays scholarship. */
+ *  A scholarship course goes direct (or closed, per the fallback setting) once its application period has ended.
+ *  Before the opening date and at the cap it stays scholarship. */
 function course_route(array $c): string {
-    if (empty($c['scholarship'])) return 'direct';
-    if (in_array(sch_window()['state'], ['off', 'closed'], true)) return sch('fallback') === 'closed' ? 'closed' : 'direct';
+    if (course_mode($c) === 'direct') return 'direct';
+    if (sch_window()['state'] === 'closed') return sch('fallback') === 'closed' ? 'closed' : 'direct';
     return 'scholarship';
 }
-function sch_is_live(): bool { return !in_array(sch_window()['state'], ['off', 'closed'], true); }
+/** True when at least one published course is currently on the scholarship route (used for site wording). */
+function sch_is_live(): bool {
+    static $v = null; if ($v !== null) return $v;
+    $v = false; foreach (active_courses() as $c) if (course_route($c) === 'scholarship') { $v = true; break; }
+    return $v;
+}
 /** A direct enrolment charges the course fee, so a course with no fee set cannot be self-enrolled. */
 function course_direct_ready(array $c): bool { return (float)$c['fee'] > 0; }
 /** The call-to-action for a course: [label, url, kind]. kind is scholarship | direct | contact | closed. */
@@ -75,7 +106,7 @@ function course_cta(array $c): array {
     if ($r === 'scholarship') return ['Apply for the scholarship', 'scholarship-apply.php?c=' . $c['slug'], 'scholarship'];
     if ($r === 'closed') return ['Not enrolling right now', 'contact.php', 'closed'];
     if (!course_direct_ready($c)) return ['Contact us to enrol', 'contact.php', 'contact'];
-    return ['Enrol now', 'enrol-direct.php?c=' . $c['slug'], 'direct'];
+    return ['Enrol now', 'enroll.php?c=' . $c['slug'], 'direct'];
 }
 function sch_cutoff(int $courseId): int {
     $c = qv("SELECT assess_cutoff FROM courses WHERE id=?", [$courseId]);

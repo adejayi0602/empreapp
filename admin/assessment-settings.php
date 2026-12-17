@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     else {
         sch_set('fallback', post('fallback', 8) === 'closed' ? 'closed' : 'direct');
         sch_set('dates_on', post('dates_on', 1) === '1' ? '1' : '0'); sch_set('open_date', $o); sch_set('close_date', $c); sch_set('late_close_date', $l);
-        sch_set('cutoff', (string)max(0, min(100, (int)post('cutoff', 3)))); sch_set('minutes', (string)max(5, min(240, (int)post('minutes', 4)))); sch_set('per_section', (string)max(1, min(30, (int)post('per_section', 3))));
+        sch_set('cutoff', (string)max(0, min(100, (int)post('cutoff', 3)))); sch_set('minutes', (string)max(5, min(240, (int)post('minutes', 4)))); sch_set('per_section', (string)max(1, min(30, (int)post('per_section', 3)))); sch_set('mix_pct', (string)max(0, min(100, (int)post('mix_pct', 3))));
         sch_set('link_days', (string)max(1, min(90, (int)post('link_days', 3)))); sch_set('apply_cap', (string)max(0, (int)post('apply_cap', 6)));
         sch_set('waitlist_url', $url); sch_set('support_email', $se); sch_set('orientation', line(post('orientation', 60)));
         foreach ($courses as $c2) { $v = trim(post('cut_' . $c2['id'], 3)); run("UPDATE courses SET assess_cutoff=? WHERE id=?", [$v === '' ? null : max(0, min(100, (int)$v)), $c2['id']]); }
@@ -30,7 +30,7 @@ $win = sch_window(); admin_head('Intake settings', 'asettings'); ?>
   <div class="row"><div class="f"><label>Opens</label><input type="date" name="open_date" value="<?= e(sch('open_date')) ?>"></div><div class="f"><label>Closes</label><input type="date" name="close_date" value="<?= e(sch('close_date')) ?>"></div><div class="f"><label>Late registration ends</label><input type="date" name="late_close_date" value="<?= e(sch('late_close_date')) ?>"></div></div>
   <div class="f"><label>Stop taking applications at (number)</label><input type="number" name="apply_cap" min="0" value="<?= (int)sch('apply_cap') ?>"><small class="muted">The form closes by itself at this number. Raise it to take more, or 0 for no limit.</small></div></div>
 <div class="card" style="margin:0"><h3>Assessment</h3>
-  <div class="row"><div class="f"><label>Time limit (minutes)</label><input type="number" name="minutes" min="5" max="240" value="<?= (int)sch('minutes') ?>"></div><div class="f"><label>Questions per section</label><input type="number" name="per_section" min="1" max="30" value="<?= (int)sch('per_section') ?>"><small class="muted">4 sections</small></div></div>
+  <div class="row"><div class="f"><label>Time limit (minutes)</label><input type="number" name="minutes" min="5" max="240" value="<?= (int)sch('minutes') ?>"></div><div class="f"><label>Questions per section</label><input type="number" name="per_section" min="1" max="30" value="<?= (int)sch('per_section') ?>"><small class="muted">4 sections</small></div><div class="f"><label>Share of intermediate questions (%)</label><input type="number" name="mix_pct" min="0" max="100" value="<?= (int)sch('mix_pct') ?>"><small class="muted">The rest are beginner. About half of the intermediate ones are scenario questions.</small></div></div>
   <div class="f"><label>Default cut-off (%)</label><input type="number" name="cutoff" min="0" max="100" value="<?= (int)sch('cutoff') ?>"></div>
   <div class="f"><label>Enrol link valid for (days)</label><input type="number" name="link_days" min="1" max="90" value="<?= (int)sch('link_days') ?>"></div></div>
 <div class="card" style="margin:0"><h3>Cut-off per course</h3><p class="muted small" style="margin-top:-6px">Leave blank to use the default.</p>

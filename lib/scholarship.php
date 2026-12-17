@@ -6,7 +6,7 @@
 const SCH_SECTIONS = ['verbal' => 'Verbal', 'quantitative' => 'Quantitative', 'computer' => 'Computer', 'maths' => 'Mathematics'];
 const SCH_DEFAULTS = [
     'dates_on' => '1', 'open_date' => '2026-12-23', 'close_date' => '2027-01-22', 'late_close_date' => '2027-01-30',
-    'cutoff' => '40', 'minutes' => '60', 'per_section' => '8', 'link_days' => '15', 'apply_cap' => '500',
+    'cutoff' => '40', 'minutes' => '60', 'per_section' => '8', 'mix_pct' => '50', 'link_days' => '15', 'apply_cap' => '500',
     'waitlist_url' => '', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
 ];
 function sch(string $k): string {
@@ -38,6 +38,7 @@ function scholarship_schema(PDO $pdo): void {
         if ((string)$pdo->query("SELECT v FROM settings WHERE k='apply_open'")->fetchColumn() === '0') $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('sch_master','off')");
         $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('enrol_override_migrated','1')");
     }
+    learn_add_cols($pdo, 'sch_questions', ['level' => "TEXT DEFAULT 'beginner'", 'scenario' => 'INTEGER DEFAULT 0']);
     learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT']);
     learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
@@ -46,6 +47,17 @@ function scholarship_schema(PDO $pdo): void {
             $pos = ($i * 7 + 3) % 4; $opts = [$r[3], $r[4], $r[5]]; array_splice($opts, $pos, 0, [$r[2]]);
             $st->execute([$r[0], $r[1], $opts[0], $opts[1], $opts[2], $opts[3], 'ABCD'[$pos], $i]);
         }
+    }
+    // one-time: add the intermediate and scenario questions next to the beginner ones already in the bank
+    $done = $pdo->query("SELECT v FROM settings WHERE k='sch_bank2'")->fetchColumn();
+    if (!$done) {
+        $pdo->exec("UPDATE sch_questions SET level='beginner' WHERE level IS NULL OR level=''");
+        $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort,level,scenario) VALUES(NULL,?,?,?,?,?,?,?,1,?,'intermediate',?)");
+        foreach ((require __DIR__ . '/scholarship_bank2.php') as $i => $r) {
+            $pos = ($i * 5 + 1) % 4; $opts = [$r[3], $r[4], $r[5]]; array_splice($opts, $pos, 0, [$r[2]]);
+            $st->execute([$r[0], $r[1], $opts[0], $opts[1], $opts[2], $opts[3], 'ABCD'[$pos], 1000 + $i, (int)$r[6]]);
+        }
+        $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank2','1') ON CONFLICT(k) DO UPDATE SET v='1'");
     }
 }
 
@@ -142,12 +154,21 @@ function sch_send_assess_link(array $a): void {
 
 /* ---------- questions and attempts ---------- */
 function sch_pick_questions(array $a): array {
-    $n = max(1, (int)sch('per_section')); $ids = [];
+    $n = max(1, (int)sch('per_section')); $pct = max(0, min(100, (int)sch('mix_pct'))); $ids = [];
+    $inter = (int)round($n * $pct / 100);   // how many of each section should be intermediate; at least half of those are scenario questions
     foreach (array_keys(SCH_SECTIONS) as $sec) {
-        $pool = array_column(q("SELECT id FROM sch_questions WHERE active=1 AND section=? AND (course_id IS NULL OR course_id=?)", [$sec, (int)$a['course_id']]), 'id');
-        shuffle($pool); foreach (array_slice($pool, 0, $n) as $i) $ids[] = (int)$i;
+        $rows = q("SELECT id, level, scenario FROM sch_questions WHERE active=1 AND section=? AND (course_id IS NULL OR course_id=?)", [$sec, (int)$a['course_id']]);
+        $beg = $sc = $ot = [];
+        foreach ($rows as $r) { if ($r['level'] === 'intermediate') { if ((int)$r['scenario']) $sc[] = (int)$r['id']; else $ot[] = (int)$r['id']; } else $beg[] = (int)$r['id']; }
+        shuffle($beg); shuffle($sc); shuffle($ot);
+        $want = min($inter, count($sc) + count($ot)); $nsc = min(count($sc), (int)ceil($want / 2), $want); $nsc = max($nsc, $want - count($ot));
+        $pick = array_merge(array_slice($sc, 0, $nsc), array_slice($ot, 0, $want - $nsc));
+        $left = array_merge(array_slice($sc, $nsc), array_slice($ot, $want - $nsc));   // spare intermediate questions
+        $need = $n - count($pick); $pick = array_merge($pick, array_slice($beg, 0, $need)); $need = $n - count($pick);
+        if ($need > 0) { shuffle($left); $pick = array_merge($pick, array_slice($left, 0, $need)); }
+        foreach ($pick as $i) $ids[] = $i;
     }
-    shuffle($ids);   // mix the sections too, so each applicant gets the questions in their own random order
+    shuffle($ids);   // mix the sections and levels too, so each applicant gets the questions in their own random order
     return $ids;
 }
 function sch_attempt(int $applicantId): ?array { return q1("SELECT * FROM sch_attempts WHERE applicant_id=? AND status IN ('In progress','Submitted') ORDER BY id DESC LIMIT 1", [$applicantId]); }

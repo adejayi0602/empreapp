@@ -29,6 +29,9 @@ admin_head('Dashboard', 'dashboard'); ?>
 <?php if (can('billing.manage') && ($pq = (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'"))): ?>
 <div class="card" style="border-left:6px solid #F77F00;background:#fff7ea;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">💳 <?= $pq ?> student payment<?= $pq > 1 ? 's' : '' ?> waiting to be confirmed</b><br><span class="muted">Students have said they paid the application fee. Confirm to unlock their dashboards.</span></div><a class="btn" href="pay-queue.php">Review payments</a></div>
 <?php endif; ?>
+<?php if (can('assess.manage')): $sa = (int)qv("SELECT COUNT(*) FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE a.status='Scored' AND a.score >= COALESCE(c.assess_cutoff, ?)", [(int)sch('cutoff')]); $st = (int)qv("SELECT COUNT(*) FROM sch_tickets WHERE status='Open'"); if ($sa || $st): ?>
+<div class="card" style="border-left:6px solid #373434;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">📝 Scholarship intake</b><br><span class="muted"><?= $sa ?> applicant<?= $sa === 1 ? '' : 's' ?> above the cut-off waiting for a decision · <?= $st ?> open support request<?= $st === 1 ? '' : 's' ?></span></div><div><a class="btn" href="assessments.php">Review assessments</a> <a class="btn ghost" href="support-tickets.php">Support requests</a></div></div>
+<?php endif; endif; ?>
 <?php if ($cards): ?><div class="grid g4" style="margin-bottom:18px">
 <?php foreach ($cards as [$cls, $label, $val, $sub]): ?><div class="card stat <?= $cls ?>"><small><?= e($label) ?></small><b><?= e($val) ?></b><span><?= e($sub) ?></span></div><?php endforeach; ?></div><?php endif; ?>
 

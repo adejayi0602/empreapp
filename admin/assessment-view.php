@@ -1,0 +1,46 @@
+<?php
+require __DIR__ . '/../lib/admin_ui.php'; require_admin(); require_perm('assess.manage');
+$me = admin_user()['name'] ?? 'Admin'; $id = (int)($_GET['id'] ?? 0);
+$a = q1("SELECT a.*, c.title ctitle FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE a.id=?", [$id]); if (!$a) { flash('Applicant not found.', 'fail'); redirect('assessments.php'); }
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check(); $act = post('action', 20); $back = 'assessment-view.php?id=' . $id;
+    if ($act === 'invite') { if ($a['score'] === null) flash('This applicant has not finished the assessment yet.', 'fail'); elseif (sch_invite($id, $me)) flash('Congratulation email sent with a fresh ' . (int)sch('link_days') . '-day enrol link.'); else flash('Could not send.', 'fail'); }
+    elseif ($act === 'waitlist') { if (sch_waitlist($id, $me)) flash('Moved to the waitlist and emailed.'); else flash('Could not waitlist this applicant.', 'fail'); }
+    elseif ($act === 'reopen') { sch_reopen($id, $me); flash('Assessment reopened. The applicant has been emailed a fresh link.'); }
+    elseif ($act === 'resend_assess') { sch_send_assess_link($a); flash('Assessment link emailed again.'); }
+    elseif ($act === 'notes') { run("UPDATE sch_applicants SET notes=?, updated_at=? WHERE id=?", [trim(post('notes', 1500)), now(), $id]); flash('Notes saved.'); }
+    redirect($back);
+}
+$cut = sch_cutoff((int)$a['course_id']); $has = $a['score'] !== null; $pass = $has && sch_passed($a);
+$att = q("SELECT * FROM sch_attempts WHERE applicant_id=? ORDER BY id DESC", [$id]);
+$tickets = q("SELECT * FROM sch_tickets WHERE applicant_id=? ORDER BY id DESC", [$id]);
+$bk = []; $last = null; foreach ($att as $t) if ($t['status'] === 'Submitted') { $last = $t; break; }
+if ($last) { $ans = json_decode($last['answers'], true) ?: [];
+    foreach (json_decode($last['qids'], true) ?: [] as $qid) { $qq = q1("SELECT section,correct FROM sch_questions WHERE id=?", [$qid]); if (!$qq) continue; $bk[$qq['section']]['t'] = ($bk[$qq['section']]['t'] ?? 0) + 1; if (($ans[$qid] ?? '') === $qq['correct']) $bk[$qq['section']]['c'] = ($bk[$qq['section']]['c'] ?? 0) + 1; } }
+admin_head('Applicant ' . $a['code'], 'assess'); ?>
+<p><a href="assessments.php">← All applicants</a></p>
+<div class="grid g2">
+<div class="card" style="margin:0"><h3><?= e($a['name']) ?> <?= sch_status_badge($a) ?><?= $a['late'] ? ' <span class="b b-pending">late registration</span>' : '' ?></h3>
+<p class="muted small"><?= e($a['code']) ?> · applied <?= e(dt($a['applied_at'], 'j M Y, g:ia')) ?></p>
+<table><tbody><tr><td class="muted">Course</td><td><b><?= e($a['ctitle']) ?></b></td></tr><tr><td class="muted">Email</td><td><?= e($a['email']) ?></td></tr><tr><td class="muted">Phone</td><td><?= e($a['phone']) ?> · <a href="https://wa.me/<?= e(preg_replace('/\D/', '', preg_replace('/^0/', '234', $a['phone']))) ?>" target="_blank" rel="noopener">WhatsApp</a></td></tr>
+<tr><td class="muted">Age · sex</td><td><?= (int)$a['age'] ?> · <?= e($a['sex']) ?></td></tr><tr><td class="muted">Location</td><td><?= e($a['location']) ?></td></tr>
+<tr><td class="muted">Laptop and internet</td><td><?= $a['laptop'] && $a['internet'] ? '✅ Confirmed on the form. <span class="muted small">Verify before approving payment.</span>' : '❌ Not confirmed' ?></td></tr>
+<?php if ($a['student_id']): ?><tr><td class="muted">Student record</td><td><a href="student.php?id=<?= (int)$a['student_id'] ?>">Open student →</a></td></tr><?php endif; ?></tbody></table></div>
+<div class="card" style="margin:0"><h3>Score</h3>
+<?php if ($has): ?><div style="font-size:44px;font-weight:800;color:<?= $pass ? '#1A7F4B' : '#b3261e' ?>"><?= e(rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.')) ?>%</div>
+<p><?= (int)$a['correct'] ?> of <?= (int)$a['total'] ?> correct · cut-off for this course <b><?= $cut ?>%</b> · <b><?= $pass ? 'above the cut-off' : 'below the cut-off' ?></b></p>
+<?php foreach ($bk as $sk => $b): ?><div style="display:flex;justify-content:space-between;border-bottom:1px solid #eee;padding:4px 0"><span><?= e(SCH_SECTIONS[$sk] ?? $sk) ?></span><b><?= (int)($b['c'] ?? 0) ?> / <?= (int)$b['t'] ?></b></div><?php endforeach; ?>
+<p class="muted small" style="margin-top:8px">Submitted <?= e(dt($a['scored_at'], 'j M Y, g:ia')) ?> · attempts used: <?= (int)$a['attempts'] ?></p>
+<?php else: ?><p class="muted">No score yet. <?= $a['status'] === 'Assessing' ? 'The applicant has started the assessment.' : 'The applicant has not started the assessment.' ?></p><?php endif; ?></div></div>
+<div class="card"><h3>Actions</h3><form method="post" style="display:flex;gap:8px;flex-wrap:wrap"><?= csrf_field() ?>
+<?php if ($a['status'] !== 'Enrolled'): ?>
+<button class="btn" name="action" value="invite" <?= $has ? '' : 'disabled' ?> onclick="return confirm('Send the congratulation email with an enrol link<?= $has && !$pass ? ' (this applicant is BELOW the cut-off)' : '' ?>?')">🎉 <?= $a['status'] === 'Invited' ? 'Send a new enrol link' : 'Send congratulation + enrol link' ?></button>
+<button class="btn ghost" name="action" value="waitlist" <?= $has && $a['status'] !== 'Invited' ? '' : 'disabled' ?>>⏳ Waitlist</button>
+<button class="btn ghost" name="action" value="reopen" onclick="return confirm('Void the current attempt and let this applicant sit the assessment again?')">🔄 Reopen assessment (retake)</button>
+<button class="btn ghost" name="action" value="resend_assess">📧 Resend assessment link</button>
+<?php else: ?><span class="muted">Enrolled <?= e(dt($a['enrolled_at'])) ?>. Nothing more to do here. Payment is handled under Payments to confirm.</span><?php endif; ?></form>
+<?php if ($a['status'] === 'Invited' && $a['token_expires']): ?><p class="muted small" style="margin-top:10px">Invited <?= e(dt($a['invited_at'], 'j M Y')) ?> · link <?= strtotime($a['token_expires']) < time() ? '<b style="color:#b3261e">expired</b>' : 'valid until' ?> <?= e(dt($a['token_expires'], 'j M Y')) ?> · emails sent: <?= (int)$a['invites'] ?></p><?php endif; ?></div>
+<div class="grid g2"><div class="card" style="margin:0"><h3>Internal notes</h3><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="notes"><textarea name="notes" style="min-height:90px" placeholder="Visible to staff only"><?= e($a['notes']) ?></textarea><p><button class="btn sm">Save notes</button></p></form></div>
+<div class="card" style="margin:0"><h3>Support requests <span class="badge"><?= count($tickets) ?></span></h3><?php foreach ($tickets as $t): ?><p><a href="support-tickets.php?id=<?= $t['id'] ?>"><b><?= e($t['code']) ?></b></a> · <?= e($t['kind']) ?> · <?= badge($t['status']) ?><br><span class="muted small"><?= e(ago($t['created_at'])) ?></span></p><?php endforeach; if (!$tickets) echo '<p class="muted">None.</p>'; ?>
+<h3 style="margin-top:14px">Attempts</h3><?php foreach ($att as $t): ?><p class="small"><?= e(dt($t['started_at'], 'j M, g:ia')) ?> · <?= badge($t['status']) ?><?= $t['pct'] !== null ? ' · ' . e($t['pct']) . '%' : '' ?></p><?php endforeach; if (!$att) echo '<p class="muted">None.</p>'; ?></div></div>
+<?php admin_foot();

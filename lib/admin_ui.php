@@ -20,7 +20,7 @@ const ROLES = [
 const ROLE_PERMS = [
     'super_admin' => ['*'],
     'manager'     => ['dashboard', 'contacts.view', 'contacts.edit', 'students.view', 'students.create', 'students.edit',
-                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'careers.view', 'careers.manage', 'seo.view', 'seo.pages', 'teach.view'],
+                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'careers.view', 'careers.manage', 'seo.view', 'seo.pages', 'teach.view', 'assess.manage'],
     'billing'     => ['dashboard', 'students.view', 'billing.view', 'billing.manage', 'docs.view'],
     'intake'      => ['students.create'],
     'moderator'   => ['teach.view', 'schedule.manage'],
@@ -95,6 +95,13 @@ function admin_head(string $title, string $active = ''): void {
     elseif (can('students.create')) $nav['studentnew'] = ['student-new.php', 'Add student', 0];
     if (can('billing.manage')) $nav['payq'] = ['pay-queue.php', '💳 Payments to confirm', (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'")];
     if (can('courses.view'))  $nav['courses']   = ['courses.php', 'Courses', 0];
+    if (can('assess.manage')) {
+        $nav['_hs'] = ['', 'Scholarship intake', -1];
+        $nav['assess'] = ['assessments.php', '📝 Assessments', (int)qv("SELECT COUNT(*) FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE a.status='Scored' AND a.score >= COALESCE(c.assess_cutoff, ?)", [(int)sch('cutoff')])];
+        $nav['tickets'] = ['support-tickets.php', '🆘 Support requests', (int)qv("SELECT COUNT(*) FROM sch_tickets WHERE status='Open'")];
+        $nav['qbank'] = ['assessment-questions.php', 'Question bank', 0];
+        $nav['asettings'] = ['assessment-settings.php', 'Intake settings', 0];
+    }
     if (teach_level() !== '') {   // Teaching & learning: tutors and moderators live here; admins can reach it too
         $own = teach_level() === 'own';
         $nav['_ht'] = ['', 'Teaching & learning', -1];

@@ -1,0 +1,40 @@
+<?php
+require __DIR__ . '/../lib/admin_ui.php'; require_admin(); require_perm('assess.manage');
+$courses = q("SELECT id,title,assess_cutoff FROM courses ORDER BY sort,title");
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check(); $err = [];
+    $date = function ($k) use (&$err) { $v = post($k, 10); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) { $err[] = 'Check the dates.'; return null; } return $v; };
+    $o = $date('open_date'); $c = $date('close_date'); $l = $date('late_close_date');
+    if ($o && $c && $l && !($o <= $c && $c <= $l)) $err[] = 'Dates must run in order: opens, closes, late registration ends.';
+    $url = trim(post('waitlist_url', 300)); if ($url !== '' && !preg_match('~^https?://~i', $url)) $err[] = 'The WhatsApp group link must start with https://';
+    $se = trim(post('support_email', 120)); if ($se !== '' && !filter_var($se, FILTER_VALIDATE_EMAIL)) $err[] = 'Enter a valid support email.';
+    if ($err) flash(implode(' ', array_unique($err)), 'fail');
+    else {
+        sch_set('dates_on', post('dates_on', 1) === '1' ? '1' : '0'); sch_set('open_date', $o); sch_set('close_date', $c); sch_set('late_close_date', $l);
+        sch_set('cutoff', (string)max(0, min(100, (int)post('cutoff', 3)))); sch_set('minutes', (string)max(5, min(240, (int)post('minutes', 4)))); sch_set('per_section', (string)max(1, min(30, (int)post('per_section', 3))));
+        sch_set('link_days', (string)max(1, min(90, (int)post('link_days', 3)))); sch_set('apply_cap', (string)max(0, (int)post('apply_cap', 6)));
+        sch_set('waitlist_url', $url); sch_set('support_email', $se); sch_set('orientation', line(post('orientation', 60)));
+        foreach ($courses as $c2) { $v = trim(post('cut_' . $c2['id'], 3)); run("UPDATE courses SET assess_cutoff=? WHERE id=?", [$v === '' ? null : max(0, min(100, (int)$v)), $c2['id']]); }
+        log_act('settings', 0, 'Scholarship intake settings updated'); flash('Intake settings saved.');
+    }
+    redirect('assessment-settings.php');
+}
+$win = sch_window(); admin_head('Intake settings', 'asettings'); ?>
+<p class="muted">Applications right now: <b><?= e($win['state']) ?></b><?= $win['msg'] ? ' · ' . e($win['msg']) : '' ?>. <?= sch_count_applicants() ?> application(s) received.</p>
+<form method="post" class="grid g2"><?= csrf_field() ?>
+<div class="card" style="margin:0"><h3>Application window</h3>
+  <div class="f"><label>Use these dates to open and close the form</label><select name="dates_on"><option value="1" <?= sch('dates_on') === '1' ? 'selected' : '' ?>>Yes, follow the dates</option><option value="0" <?= sch('dates_on') === '0' ? 'selected' : '' ?>>No, keep it open (the Open/Closed switch in Scholarship settings still applies)</option></select></div>
+  <div class="row"><div class="f"><label>Opens</label><input type="date" name="open_date" value="<?= e(sch('open_date')) ?>"></div><div class="f"><label>Closes</label><input type="date" name="close_date" value="<?= e(sch('close_date')) ?>"></div><div class="f"><label>Late registration ends</label><input type="date" name="late_close_date" value="<?= e(sch('late_close_date')) ?>"></div></div>
+  <div class="f"><label>Stop taking applications at (number)</label><input type="number" name="apply_cap" min="0" value="<?= (int)sch('apply_cap') ?>"><small class="muted">The form closes by itself at this number. Raise it to take more, or 0 for no limit.</small></div></div>
+<div class="card" style="margin:0"><h3>Assessment</h3>
+  <div class="row"><div class="f"><label>Time limit (minutes)</label><input type="number" name="minutes" min="5" max="240" value="<?= (int)sch('minutes') ?>"></div><div class="f"><label>Questions per section</label><input type="number" name="per_section" min="1" max="30" value="<?= (int)sch('per_section') ?>"><small class="muted">4 sections</small></div></div>
+  <div class="f"><label>Default cut-off (%)</label><input type="number" name="cutoff" min="0" max="100" value="<?= (int)sch('cutoff') ?>"></div>
+  <div class="f"><label>Enrol link valid for (days)</label><input type="number" name="link_days" min="1" max="90" value="<?= (int)sch('link_days') ?>"></div></div>
+<div class="card" style="margin:0"><h3>Cut-off per course</h3><p class="muted small" style="margin-top:-6px">Leave blank to use the default.</p>
+  <?php foreach ($courses as $c): ?><div class="row" style="align-items:center"><div style="flex:3"><?= e($c['title']) ?></div><div class="f" style="flex:1;margin:0"><input type="number" name="cut_<?= $c['id'] ?>" min="0" max="100" value="<?= e((string)$c['assess_cutoff']) ?>" placeholder="<?= (int)sch('cutoff') ?>"></div></div><?php endforeach; ?></div>
+<div class="card" style="margin:0"><h3>Emails and support</h3>
+  <div class="f"><label>Orientation date (shown in the congratulation email)</label><input name="orientation" value="<?= e(sch('orientation')) ?>"></div>
+  <div class="f"><label>Waitlist WhatsApp group link</label><input name="waitlist_url" value="<?= e(sch('waitlist_url')) ?>" placeholder="https://chat.whatsapp.com/…"><small class="muted">Waitlist emails show a “Join the WhatsApp group” button when this is filled in.</small></div>
+  <div class="f"><label>Support email (gets every help request)</label><input type="email" name="support_email" value="<?= e(sch('support_email')) ?>"></div></div>
+<div style="grid-column:1/-1"><button class="btn">Save intake settings</button> <a class="btn ghost" href="learning-settings.php">Fee, bank and open/closed switch →</a></div></form>
+<?php admin_foot();

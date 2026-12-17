@@ -1,0 +1,181 @@
+<?php
+/**
+ * Scholarship intake: apply -> assessment (instant score) -> admin review against the cut-off -> congratulation email with a private enrol link
+ * -> account + portal -> application fee on the portal -> admin confirms -> portal unlocks. Support tickets handle retake requests.
+ */
+const SCH_SECTIONS = ['verbal' => 'Verbal', 'quantitative' => 'Quantitative', 'computer' => 'Computer', 'maths' => 'Mathematics'];
+const SCH_DEFAULTS = [
+    'dates_on' => '1', 'open_date' => '2026-12-23', 'close_date' => '2027-01-22', 'late_close_date' => '2027-01-30',
+    'cutoff' => '40', 'minutes' => '60', 'per_section' => '8', 'link_days' => '15', 'apply_cap' => '500',
+    'waitlist_url' => '', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
+];
+function sch(string $k): string {
+    $v = qv("SELECT v FROM settings WHERE k=?", ['sch_' . $k]);
+    return ($v !== false && $v !== null && $v !== '') ? (string)$v : (SCH_DEFAULTS[$k] ?? '');
+}
+function sch_set(string $k, string $v): void { save_setting('sch_' . $k, $v); }
+
+function scholarship_schema(PDO $pdo): void {
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS sch_applicants(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, name TEXT, age INTEGER, sex TEXT, location TEXT, email TEXT, phone TEXT,
+      course_id INTEGER, laptop INTEGER DEFAULT 0, internet INTEGER DEFAULT 0, status TEXT DEFAULT 'Applied', late INTEGER DEFAULT 0, akey TEXT,
+      score REAL, correct INTEGER, total INTEGER, scored_at TEXT, attempts INTEGER DEFAULT 0, token TEXT, token_expires TEXT, invited_at TEXT, invites INTEGER DEFAULT 0,
+      waitlisted_at TEXT, student_id INTEGER, enrolled_at TEXT, notes TEXT DEFAULT '', applied_at TEXT, updated_at TEXT);
+    CREATE INDEX IF NOT EXISTS ix_sch_app_email ON sch_applicants(lower(email));
+    CREATE INDEX IF NOT EXISTS ix_sch_app_token ON sch_applicants(token);
+    CREATE TABLE IF NOT EXISTS sch_questions(id INTEGER PRIMARY KEY AUTOINCREMENT, course_id INTEGER, section TEXT, question TEXT, a TEXT, b TEXT, c TEXT, d TEXT, correct TEXT, active INTEGER DEFAULT 1, sort INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS sch_attempts(id INTEGER PRIMARY KEY AUTOINCREMENT, applicant_id INTEGER, started_at TEXT, deadline TEXT, submitted_at TEXT, qids TEXT, answers TEXT DEFAULT '{}',
+      correct INTEGER, total INTEGER, pct REAL, status TEXT DEFAULT 'In progress');
+    CREATE TABLE IF NOT EXISTS sch_tickets(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, applicant_id INTEGER, name TEXT, email TEXT, phone TEXT, kind TEXT, message TEXT,
+      status TEXT DEFAULT 'Open', assigned_to INTEGER, reply TEXT DEFAULT '', created_at TEXT, updated_at TEXT);
+    ");
+    learn_add_cols($pdo, 'courses', ['assess_cutoff' => 'INTEGER']);
+    if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
+        $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort) VALUES(NULL,?,?,?,?,?,?,?,1,?)");
+        foreach ((require __DIR__ . '/scholarship_bank.php') as $i => $r) {
+            $pos = ($i * 7 + 3) % 4; $opts = [$r[3], $r[4], $r[5]]; array_splice($opts, $pos, 0, [$r[2]]);
+            $st->execute([$r[0], $r[1], $opts[0], $opts[1], $opts[2], $opts[3], 'ABCD'[$pos], $i]);
+        }
+    }
+}
+
+/* ---------- window, cap, cut-off ---------- */
+function sch_count_applicants(): int { return (int)qv("SELECT COUNT(*) FROM sch_applicants"); }
+/** state: off | before | open | late | closed | full */
+function sch_window(): array {
+    if (lcfg('apply_open') !== '1') return ['state' => 'off', 'msg' => 'Scholarship applications are closed at the moment. Please check back soon.'];
+    $cap = (int)sch('apply_cap');
+    if ($cap > 0 && sch_count_applicants() >= $cap) return ['state' => 'full', 'msg' => 'We have received the maximum number of applications for this cohort. Please follow @empre_technologies for the next intake.'];
+    if (sch('dates_on') === '1') {
+        $t = date('Y-m-d'); $o = sch('open_date'); $c = sch('close_date'); $l = sch('late_close_date');
+        if ($t < $o) return ['state' => 'before', 'msg' => 'Applications open on ' . dt($o, 'j F Y') . '.'];
+        if ($t <= $c) return ['state' => 'open', 'msg' => 'Applications close on ' . dt($c, 'j F Y') . '.'];
+        if ($t <= $l) return ['state' => 'late', 'msg' => 'Late registration is open until ' . dt($l, 'j F Y') . '.'];
+        return ['state' => 'closed', 'msg' => 'Applications for this cohort have closed.'];
+    }
+    return ['state' => 'open', 'msg' => ''];
+}
+function sch_cutoff(int $courseId): int {
+    $c = qv("SELECT assess_cutoff FROM courses WHERE id=?", [$courseId]);
+    return ($c !== false && $c !== null && $c !== '') ? max(0, min(100, (int)$c)) : max(0, min(100, (int)sch('cutoff')));
+}
+function sch_passed(array $a): bool { return $a['score'] !== null && $a['score'] !== '' && (float)$a['score'] >= sch_cutoff((int)$a['course_id']); }
+function sch_by_key(string $k): ?array { return preg_match('/^[a-f0-9]{32}$/', $k) ? q1("SELECT * FROM sch_applicants WHERE akey=?", [$k]) : null; }
+function sch_by_token(string $t): ?array { return preg_match('/^[a-f0-9]{40}$/', $t) ? q1("SELECT * FROM sch_applicants WHERE token=?", [$t]) : null; }
+function sch_url(string $path): string { return site_url($path); }
+
+/* ---------- applying ---------- */
+function sch_create_applicant(array $v, bool $late): array {
+    $akey = bin2hex(random_bytes(16)); $id = 0;
+    $code = insert_with_code('APL', 'sch_applicants', 'code', function ($code) use ($v, $late, $akey, &$id) {
+        $id = run("INSERT INTO sch_applicants(code,name,age,sex,location,email,phone,course_id,laptop,internet,late,akey,status,applied_at,updated_at) VALUES(?,?,?,?,?,?,?,?,1,1,?,?,?,?,?)",
+            [$code, $v['name'], (int)$v['age'], $v['sex'], $v['location'], $v['email'], $v['phone'], (int)$v['course_id'], $late ? 1 : 0, $akey, 'Applied', now(), now()]);
+    });
+    log_act('scholarship', $id, 'Application ' . $code . ' received');
+    return ['id' => $id, 'code' => $code, 'akey' => $akey];
+}
+function sch_mail(string $to, string $subject, string $headline, string $text, string $btn = '', string $url = '', string $tone = 'info', string $pill = 'Scholarship'): bool {
+    $html = str_replace('You are receiving this because you applied for a role at Empre Technologies.', 'You are receiving this because you applied for the Empre Technologies Academy scholarship.',
+        hr_mail_html($headline, $text, $btn, $url, $tone, $pill));
+    $ok = hr_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . $url : ''));
+    hr_log_mail($to, $subject, 'scholarship', null, $ok ? 'sent' : 'failed', $html, $text);
+    return (bool)$ok;
+}
+function sch_send_assess_link(array $a): void {
+    $first = explode(' ', $a['name'])[0];
+    sch_mail($a['email'], 'Your Empre scholarship assessment link (' . $a['code'] . ')', 'Application received, ' . $first,
+        "Thank you for applying for the Empre Technologies Academy scholarship.\n\nYour application number is {$a['code']}. The next step is a short multiple-choice assessment of " . sch('minutes') . " minutes. You get one attempt, and your score appears as soon as you finish.\n\nBefore you start, make sure you have a working laptop or computer and a steady internet connection. Use the button below to start. Keep this email, because the same link lets you continue if your browser closes.",
+        'Start my assessment', sch_url('assessment.php?k=' . $a['akey']));
+}
+
+/* ---------- questions and attempts ---------- */
+function sch_pick_questions(array $a): array {
+    $n = max(1, (int)sch('per_section')); $ids = [];
+    foreach (array_keys(SCH_SECTIONS) as $sec) {
+        $pool = array_column(q("SELECT id FROM sch_questions WHERE active=1 AND section=? AND (course_id IS NULL OR course_id=?)", [$sec, (int)$a['course_id']]), 'id');
+        shuffle($pool); foreach (array_slice($pool, 0, $n) as $i) $ids[] = (int)$i;
+    }
+    return $ids;
+}
+function sch_attempt(int $applicantId): ?array { return q1("SELECT * FROM sch_attempts WHERE applicant_id=? AND status IN ('In progress','Submitted') ORDER BY id DESC LIMIT 1", [$applicantId]); }
+function sch_start_attempt(array $a): ?array {
+    if (sch_attempt((int)$a['id'])) return sch_attempt((int)$a['id']);
+    $ids = sch_pick_questions($a); if (!$ids) return null;
+    $deadline = date('Y-m-d H:i:s', time() + 60 * max(5, (int)sch('minutes')));
+    run("INSERT INTO sch_attempts(applicant_id,started_at,deadline,qids,status) VALUES(?,?,?,?,'In progress')", [$a['id'], now(), $deadline, json_encode($ids)]);
+    run("UPDATE sch_applicants SET status='Assessing', attempts=attempts+1, updated_at=? WHERE id=?", [now(), $a['id']]);
+    return sch_attempt((int)$a['id']);
+}
+function sch_save_answers(array $att, array $posted): array {
+    $ids = json_decode($att['qids'], true) ?: []; $cur = json_decode($att['answers'], true) ?: [];
+    foreach ($ids as $qid) { $v = $posted[$qid] ?? null; if (is_string($v) && in_array($v, ['A', 'B', 'C', 'D'], true)) $cur[$qid] = $v; }
+    return $cur;
+}
+/** Marks the attempt, stores the score and moves the applicant to Scored. Late posts beyond the grace window keep only what was already saved. */
+function sch_finish_attempt(array $a, array $att, ?array $posted): void {
+    if ($att['status'] !== 'In progress') return;
+    $ans = json_decode($att['answers'], true) ?: [];
+    if ($posted !== null && time() <= strtotime($att['deadline']) + 90) $ans = sch_save_answers($att, $posted);
+    $ids = json_decode($att['qids'], true) ?: []; $ok = 0;
+    foreach ($ids as $qid) { $q = q1("SELECT correct FROM sch_questions WHERE id=?", [$qid]); if ($q && ($ans[$qid] ?? '') === $q['correct']) $ok++; }
+    $tot = count($ids); $pct = $tot ? round(100 * $ok / $tot, 1) : 0;
+    run("UPDATE sch_attempts SET answers=?, submitted_at=?, correct=?, total=?, pct=?, status='Submitted' WHERE id=?", [json_encode($ans), now(), $ok, $tot, $pct, $att['id']]);
+    run("UPDATE sch_applicants SET status=CASE WHEN status IN ('Invited','Enrolled','Waitlisted') THEN status ELSE 'Scored' END, score=?, correct=?, total=?, scored_at=?, updated_at=? WHERE id=?", [$pct, $ok, $tot, now(), now(), $a['id']]);
+    log_act('scholarship', (int)$a['id'], "Assessment submitted: $ok/$tot ($pct%)");
+}
+/** Voids the current attempt so the applicant can sit the assessment again with a fresh question set. */
+function sch_reopen(int $id, string $by): void {
+    $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a || $a['status'] === 'Enrolled') return;
+    run("UPDATE sch_attempts SET status='Voided' WHERE applicant_id=? AND status IN ('In progress','Submitted')", [$id]);
+    run("UPDATE sch_applicants SET status='Applied', score=NULL, correct=NULL, total=NULL, scored_at=NULL, token=NULL, token_expires=NULL, updated_at=? WHERE id=?", [now(), $id]);
+    log_act('scholarship', $id, 'Assessment reopened by ' . $by);
+    sch_mail($a['email'], 'Your Empre scholarship assessment is open again', 'Your assessment is open again',
+        "We have reopened your assessment, {$a['code']}. You have one fresh attempt of " . sch('minutes') . " minutes.\n\nMake sure your internet connection is steady before you start.", 'Start my assessment', sch_url('assessment.php?k=' . $a['akey']));
+}
+
+/* ---------- invitations ---------- */
+function sch_invite(int $id, string $by): bool {
+    $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a || $a['status'] === 'Enrolled') return false;
+    $course = q1("SELECT * FROM courses WHERE id=?", [$a['course_id']]); if (!$course) return false;
+    $token = bin2hex(random_bytes(20)); $days = max(1, (int)sch('link_days')); $exp = date('Y-m-d H:i:s', strtotime("+$days days"));
+    run("UPDATE sch_applicants SET status='Invited', token=?, token_expires=?, invited_at=?, invites=invites+1, updated_at=? WHERE id=?", [$token, $exp, now(), now(), $id]);
+    $fee = course_fee($course, true); $first = explode(' ', $a['name'])[0];
+    $feeLine = $fee > 0 ? "Pay the application fee of " . money($fee) . " on the portal. Please pay only through the portal, after you sign in, using the bank details shown there. Your tuition is fully waived, and your portal unlocks once our team confirms your payment." : "Your tuition is fully waived, and our team will unlock your portal after you sign in.";
+    $text = "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n"
+        . "Here is what to do next:\n1. Use the button below to complete your enrolment. Your details are already filled in. You only choose a password.\n2. Sign in to your student portal.\n3. $feeLine\n\n"
+        . "This link is for you only and stays valid for $days days, until " . dt($exp, 'j F Y') . ". If it expires, contact us and we will send a new one.\n\n"
+        . "Classes begin with an orientation on " . sch('orientation') . ". We are glad to have you.";
+    $ok = sch_mail($a['email'], 'Congratulations! You have been selected: Empre scholarship (' . $a['code'] . ')', 'You are selected, ' . $first . '!', $text, 'Complete my enrolment', sch_url('enroll.php?t=' . $token), 'good');
+    log_act('scholarship', $id, 'Congratulation email ' . ($ok ? 'sent' : 'FAILED') . ' by ' . $by);
+    return true;
+}
+function sch_waitlist(int $id, string $by): bool {
+    $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a || in_array($a['status'], ['Enrolled', 'Invited'], true)) return false;
+    run("UPDATE sch_applicants SET status='Waitlisted', waitlisted_at=?, updated_at=? WHERE id=?", [now(), now(), $id]);
+    $url = trim(sch('waitlist_url')); $first = explode(' ', $a['name'])[0];
+    $text = "Thank you for taking the Empre Technologies Academy scholarship assessment. Your score was below the mark for this first intake, so you are on our waitlist.\n\nWe will contact you if a place opens up or when the next intake is announced."
+        . ($url !== '' ? "\n\nIn the meantime, join our WhatsApp group to get updates, tips and announcements." : '') . "\n\nKeep learning. Your effort already counts.";
+    sch_mail($a['email'], 'Your Empre scholarship application: waitlist', 'You are on the waitlist, ' . $first, $text, $url !== '' ? 'Join the WhatsApp group' : '', $url, 'info');
+    log_act('scholarship', $id, 'Moved to waitlist by ' . $by);
+    return true;
+}
+
+/* ---------- support tickets ---------- */
+function sch_ticket_create(array $d): string {
+    $id = 0;
+    $code = insert_with_code('TKT', 'sch_tickets', 'code', function ($code) use ($d, &$id) {
+        $id = run("INSERT INTO sch_tickets(code,applicant_id,name,email,phone,kind,message,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'Open',?,?)",
+            [$code, $d['applicant_id'] ?: null, $d['name'], $d['email'], $d['phone'], $d['kind'], $d['message'], now(), now()]);
+    });
+    $to = trim(sch('support_email')) ?: NOTIFY_EMAIL;
+    send_mail($to, "Scholarship support request $code: {$d['kind']}", "New scholarship support request\n\nTicket: $code\nType: {$d['kind']}\nName: {$d['name']}\nEmail: {$d['email']}\nPhone: {$d['phone']}\nApplication no.: " . ($d['app_code'] ?: 'not given') . "\n\n{$d['message']}\n\nOpen it in the admin: " . sch_url('admin/support-tickets.php?id=' . $id), $d['email']);
+    if (NOTIFY_EMAIL && strtolower(NOTIFY_EMAIL) !== strtolower($to)) send_mail(NOTIFY_EMAIL, "Scholarship support request $code", "A scholarship support request ($code) was submitted by {$d['name']}. Open it: " . sch_url('admin/support-tickets.php?id=' . $id));
+    log_act('scholarship', (int)($d['applicant_id'] ?: 0), "Support request $code ({$d['kind']})");
+    return $code;
+}
+function sch_wa_help_link(string $code = ''): string { return wa_link('Hello Empre Academy, I need help with my scholarship assessment' . ($code ? " ($code)." : '.')); }
+function sch_status_badge(array $a): string {
+    $s = $a['status'];
+    if ($s === 'Invited' && $a['token_expires'] && strtotime($a['token_expires']) < time()) $s = 'Link expired';
+    return badge($s);
+}

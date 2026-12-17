@@ -25,7 +25,7 @@ const SEO_DEFAULTS = [
     's_facebook' => '', 's_x' => '', 's_youtube' => '', 's_tiktok' => '', 's_whatsapp' => '', 's_other' => '',
 ];
 /** Key => [label, noindex?] pages that are never offered to search engines. */
-const SEO_PRIVATE_SCRIPTS = ['apply.php', 'portal.php', 'portal-app.php', 'portal-login.php', 'portal-file.php', 'portal-logout.php', 'enroll.php', 'enroll-success.php', 'student-login.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
+const SEO_PRIVATE_SCRIPTS = ['apply.php', 'assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'portal.php', 'portal-app.php', 'portal-login.php', 'portal-file.php', 'portal-logout.php', 'enroll.php', 'enroll-success.php', 'student-login.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
 const SEO_STATIC_PAGES = [
     'index.php'    => ['Home', 'index.php'],
     'about.php'    => ['About Us', 'about.php'],
@@ -145,7 +145,7 @@ function seo_head(string $title, string $desc, string $active = ''): void {
     $o[] = '<link rel="sitemap" type="application/xml" title="Sitemap" href="' . e(seo_base()) . '/sitemap.xml">';
     $o[] = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>';
     $o[] = '<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">';
-    $o[] = '<link rel="stylesheet" href="assets/css/style.css?v=13">';
+    $o[] = '<link rel="stylesheet" href="assets/css/style.css?v=14">';
     if (!$noindex) foreach (seo_jsonld($key, $title, $desc, $canon) as $ld)
         $o[] = '<script type="application/ld+json">' . json_encode($ld, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>';
     if (!$private) $o[] = seo_tracking_head();

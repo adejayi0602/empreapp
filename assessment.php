@@ -38,18 +38,16 @@ if ($a['status'] === 'Enrolled'): ?>
 
 <?php elseif ($att && $att['status'] === 'In progress'):
   $ids = json_decode($att['qids'], true) ?: []; $saved = json_decode($att['answers'], true) ?: [];
-  $qs = []; foreach ($ids as $id) { $q = q1("SELECT * FROM sch_questions WHERE id=?", [$id]); if ($q) $qs[$q['section']][] = $q; }
+  $qs = []; foreach ($ids as $id) { $q = q1("SELECT * FROM sch_questions WHERE id=?", [$id]); if ($q) $qs[] = $q; }   // shown in the stored (random) order, not grouped by section
   $left = max(0, strtotime($att['deadline']) - time()); $n = 0; ?>
   <div class="as-bar" id="asBar" data-left="<?= $left ?>"><div><b>⏱ <span id="asClock">--:--</span></b> <small>time left</small></div><div><span id="asDone">0</span> of <?= count($ids) ?> answered</div><div class="as-prog"><i id="asProg"></i></div></div>
   <form method="post" id="asForm" action="assessment.php?k=<?= e($a['akey']) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="submit"><input type="hidden" name="leaves" id="asLeaves" value="<?= (int)($att['leaves'] ?? 0) ?>">
-  <?php $perm = json_decode((string)($att['perm'] ?? ''), true) ?: []; foreach (SCH_SECTIONS as $sk => $sl): if (empty($qs[$sk])) continue; ?>
-    <h2 class="as-sec"><?= e($sl) ?></h2>
-    <?php foreach ($qs[$sk] as $q): $n++; ?>
+  <?php $perm = json_decode((string)($att['perm'] ?? ''), true) ?: []; foreach ($qs as $q): $n++; ?>
     <fieldset class="as-q"><legend><span><?= $n ?></span> <?= e($q['question']) ?></legend>
       <?php $ord = $perm[$q['id']] ?? 'ABCD'; foreach (str_split('ABCD') as $pos => $shown): $L = $ord[$pos]; ?>
       <label class="as-opt"><input type="radio" name="q[<?= $q['id'] ?>]" value="<?= $L ?>" <?= ($saved[$q['id']] ?? '') === $L ? 'checked' : '' ?>><b><?= $shown ?></b><span><?= e($q[strtolower($L)]) ?></span></label>
       <?php endforeach; ?></fieldset>
-    <?php endforeach; endforeach; ?>
+    <?php endforeach; ?>
     <div class="as-submit"><button class="btn btn-primary" type="submit" id="asSubmit">Submit my answers</button><p>You can only submit once. The test also submits itself when the time is up.</p></div>
   </form>
   <p class="as-help">Problem with your connection or the page? <a href="<?= e(sch_wa_help_link($a['code'])) ?>">WhatsApp us</a> or <a href="scholarship-help.php?c=<?= e($a['code']) ?>&e=<?= e(urlencode($a['email'])) ?>" target="_blank" rel="noopener">raise a support request</a>. Your answers save automatically.</p>

@@ -147,6 +147,7 @@ function sch_pick_questions(array $a): array {
         $pool = array_column(q("SELECT id FROM sch_questions WHERE active=1 AND section=? AND (course_id IS NULL OR course_id=?)", [$sec, (int)$a['course_id']]), 'id');
         shuffle($pool); foreach (array_slice($pool, 0, $n) as $i) $ids[] = (int)$i;
     }
+    shuffle($ids);   // mix the sections too, so each applicant gets the questions in their own random order
     return $ids;
 }
 function sch_attempt(int $applicantId): ?array { return q1("SELECT * FROM sch_attempts WHERE applicant_id=? AND status IN ('In progress','Submitted') ORDER BY id DESC LIMIT 1", [$applicantId]); }

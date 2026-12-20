@@ -43,6 +43,7 @@ if ($a['status'] === 'Enrolled'): ?>
   $ids = json_decode($att['qids'], true) ?: []; $saved = json_decode($att['answers'], true) ?: [];
   $qs = []; foreach ($ids as $id) { $q = q1("SELECT * FROM sch_questions WHERE id=?", [$id]); if ($q) $qs[] = $q; }   // shown in the stored (random) order, not grouped by section
   $left = max(0, strtotime($att['deadline']) - time()); $n = 0; ?>
+  <script>document.body.classList.add("as-live")</script>
   <div class="as-bar" id="asBar" data-left="<?= $left ?>"><div><b>⏱ <span id="asClock">--:--</span></b> <small>time left</small></div><div><span id="asDone">0</span> of <?= count($ids) ?> answered</div><div class="as-prog"><i id="asProg"></i></div></div>
   <form method="post" id="asForm" action="assessment.php?k=<?= e($a['akey']) ?>"><?= csrf_field() ?><input type="hidden" name="action" value="submit"><input type="hidden" name="leaves" id="asLeaves" value="<?= (int)($att['leaves'] ?? 0) ?>">
   <?php $perm = json_decode((string)($att['perm'] ?? ''), true) ?: []; foreach ($qs as $q): $n++; ?>

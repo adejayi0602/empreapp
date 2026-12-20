@@ -60,6 +60,12 @@ function scholarship_schema(PDO $pdo): void {
         }
         $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank2','1') ON CONFLICT(k) DO UPDATE SET v='1'");
     }
+    // one-time: re-balance the bank to 120 beginner / 100 intermediate / 80 difficult (levels of the new questions only)
+    if (!$pdo->query("SELECT v FROM settings WHERE k='sch_bank3b'")->fetchColumn() && $pdo->query("SELECT v FROM settings WHERE k='sch_bank3'")->fetchColumn()) {
+        $st = $pdo->prepare("UPDATE sch_questions SET level=?, scenario=? WHERE section=? AND question=? AND sort>=2000");
+        foreach ((require __DIR__ . '/scholarship_bank3.php') as $r) $st->execute([$r[6], (int)$r[7], $r[0], $r[1]]);
+        $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3b','1') ON CONFLICT(k) DO UPDATE SET v='1'");
+    }
     // one-time: the rest of the 300-question bank (beginner, intermediate and difficult)
     if (!$pdo->query("SELECT v FROM settings WHERE k='sch_bank3'")->fetchColumn()) {
         $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort,level,scenario) VALUES(NULL,?,?,?,?,?,?,?,1,?,?,?)");
@@ -69,7 +75,7 @@ function scholarship_schema(PDO $pdo): void {
         }
         // retire exact duplicate questions (the later copy is switched off, never deleted, so old attempts still grade)
         $pdo->exec("UPDATE sch_questions SET active=0 WHERE id NOT IN (SELECT MIN(id) FROM sch_questions GROUP BY lower(trim(question)))");
-        $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3','1') ON CONFLICT(k) DO UPDATE SET v='1'");
+        $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3','1') ON CONFLICT(k) DO UPDATE SET v='1'"); $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3b','1') ON CONFLICT(k) DO UPDATE SET v='1'");
     }
 }
 

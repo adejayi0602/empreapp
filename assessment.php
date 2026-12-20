@@ -54,7 +54,7 @@ if ($a['status'] === 'Enrolled'): ?>
     <div class="as-submit"><button class="btn btn-primary" type="submit" id="asSubmit">Submit my answers</button><p>You can only submit once. The test also submits itself when the time is up.</p></div>
   </form>
   <p class="as-help">Problem with your connection or the page? <a href="<?= e(sch_wa_help_link($a['code'])) ?>">WhatsApp us</a> or <a href="scholarship-help.php?c=<?= e($a['code']) ?>&e=<?= e(urlencode($a['email'])) ?>" target="_blank" rel="noopener">raise a support request</a>. Your answers save automatically.</p>
-  <script>window.ASSESS={saveUrl:"assessment.php?k=<?= e($a['akey']) ?>",csrf:<?= json_encode(csrf_token()) ?>,total:<?= count($ids) ?>};</script><script src="assets/js/assessment.js?v=2" defer></script>
+  <script>window.ASSESS={saveUrl:"assessment?k=<?= e($a['akey']) ?>",csrf:<?= json_encode(csrf_token()) ?>,total:<?= count($ids) ?>};</script><script src="assets/js/assessment.js?v=2" defer></script>
 
 <?php elseif ($att && $att['status'] === 'Submitted'): $pct = rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.'); $st = $a['status']; ?>
   <div class="form-card as-card as-result">

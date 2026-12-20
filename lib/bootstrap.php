@@ -10,7 +10,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 /* ---------------------------------------------------------------- helpers */
 function e($v): string { return htmlspecialchars((string)$v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
-function redirect(string $url): never { header('Location: ' . $url); exit; }
+function redirect(string $url): never { header('Location: ' . clean_path($url)); exit; }
 function post(string $k, int $max = 255): string {
     $v = trim((string)($_POST[$k] ?? ''));
     $v = str_replace(["\r\n", "\r"], "\n", $v);
@@ -262,6 +262,7 @@ function admin_label(?int $id): string {
 require_once __DIR__ . '/services.php';
 require_once __DIR__ . '/common.php';
 require_once __DIR__ . '/smtp.php';
+if (PHP_SAPI !== 'cli' && !in_array(basename((string)($_SERVER['SCRIPT_NAME'] ?? '')), ['community-file.php', 'student-file.php', 'student-cert.php', 'learn-file.php', 'indexnow-key.php'], true)) ob_start('clean_html');
 require_once __DIR__ . '/learn.php';
 require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/scholarship.php';

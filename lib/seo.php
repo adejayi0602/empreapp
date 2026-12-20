@@ -80,7 +80,7 @@ function seo_base(): string {
     $w = trim(setting('company_web'));
     return 'https://' . preg_replace('~^https?://~i', '', rtrim($w ?: 'empretechnologies.com.ng', '/'));
 }
-function seo_abs(string $p): string { return preg_match('~^https?://~i', $p) ? $p : seo_base() . '/' . ltrim($p, '/'); }
+function seo_abs(string $p): string { if (preg_match('~^https?://~i', $p)) return $p; $c = clean_path(ltrim($p, '/')); return seo_base() . '/' . ($c === './' ? '' : ltrim($c, '/')); }
 function seo_indexing_allowed(): bool { return seo_cfg('allow_indexing') === '1'; }
 
 /* ------------------------------------------------------------------ which page is this? */

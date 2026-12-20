@@ -4,7 +4,7 @@
   function toast(m){var t=document.createElement('div');t.className='cm-toast';t.textContent=m;document.body.appendChild(t);setTimeout(function(){t.classList.add('x');setTimeout(function(){t.remove()},400)},3500)}
   function refresh(force){
     if(busy&&!force) return;
-    fetch('community.php?ch='+ch+'&frag=1',{credentials:'same-origin',headers:{'X-Requested-With':'fetch'}}).then(function(r){return r.ok?r.text():null}).then(function(h){
+    fetch('community?ch='+ch+'&frag=1',{credentials:'same-origin',headers:{'X-Requested-With':'fetch'}}).then(function(r){return r.ok?r.text():null}).then(function(h){
       if(h===null||h===feed.getAttribute('data-h')) return; feed.innerHTML=h; feed.setAttribute('data-h',h);
     }).catch(function(){});
   }
@@ -31,7 +31,7 @@
   document.addEventListener('click',function(e){
     var r=e.target.closest('[data-reply]'); if(r){ var f=document.getElementById('rf'+r.getAttribute('data-reply')); if(f){ f.hidden=!f.hidden; if(!f.hidden) f.querySelector('textarea').focus(); } return; }
     var em=e.target.closest('[data-emo]'); if(em){ var ta=em.closest('.cm-compose').querySelector('textarea'); ta.value+=em.getAttribute('data-emo'); ta.focus(); return; }
-    var m=e.target.closest('.cm-more'); if(m){ m.disabled=true; fetch('community.php?ch='+ch+'&frag=1&before='+m.getAttribute('data-before'),{credentials:'same-origin'}).then(function(r){return r.text()}).then(function(h){ var d=document.createElement('div'); d.innerHTML=h; m.replaceWith.apply(m,d.childNodes.length?Array.prototype.slice.call(d.childNodes):[document.createTextNode('')]); }); return; }
+    var m=e.target.closest('.cm-more'); if(m){ m.disabled=true; fetch('community?ch='+ch+'&frag=1&before='+m.getAttribute('data-before'),{credentials:'same-origin'}).then(function(r){return r.text()}).then(function(h){ var d=document.createElement('div'); d.innerHTML=h; m.replaceWith.apply(m,d.childNodes.length?Array.prototype.slice.call(d.childNodes):[document.createTextNode('')]); }); return; }
     if(e.target.closest('#cmDrawer')) document.getElementById('cmSide').classList.toggle('open');
   });
   document.addEventListener('change',function(e){ var i=e.target; if(i.matches('.cm-file input')){ i.parentNode.querySelector('span').textContent=i.files[0]?i.files[0].name.slice(0,24):'Add image'; } });

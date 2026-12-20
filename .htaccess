@@ -7,11 +7,29 @@ ErrorDocument 404 /404.php
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
-# The public pages are now PHP. Old .html addresses (bookmarks, Google) forward to the new ones.
-RewriteRule ^index\.html$    index.php    [R=301,L]
-RewriteRule ^about\.html$    about.php    [R=301,L]
-RewriteRule ^services\.html$ services.php [R=301,L]
-RewriteRule ^contact\.html$  contact.php  [R=301,L]
+
+# Never serve the code folders directly
+RewriteRule ^(lib|inc|data)(/|$) - [F,L]
+
+# Old .html addresses (bookmarks, Google) forward to the clean addresses.
+RewriteRule ^index\.html$    /        [R=301,L]
+RewriteRule ^about\.html$    about    [R=301,L]
+RewriteRule ^services\.html$ services [R=301,L]
+RewriteRule ^contact\.html$  contact  [R=301,L]
+
+# CLEAN ADDRESSES: /training instead of /training.php (everywhere, including /admin/...)
+# 1) Anyone who opens an old .php address is sent to the clean one (page views only, so form posts are never disturbed).
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{THE_REQUEST} \s/index\.php[\s?] [NC]
+RewriteRule ^index\.php$ / [R=301,L]
+RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
+RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s/(.+?)\.php[\s?] [NC]
+RewriteRule ^(.+)\.php$ /%1 [R=301,L,NE]
+# 2) The clean address quietly runs the matching .php file.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+?)/?$ $1.php [L]
 # SEO files are generated from the admin console (SEO & Visibility)
 RewriteRule ^sitemap\.xml$   sitemap.php  [L]
 RewriteRule ^robots\.txt$    robots.php   [L]

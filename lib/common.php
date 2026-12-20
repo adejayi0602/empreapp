@@ -35,6 +35,7 @@ function common_schema(PDO $pdo): void {
 
 /* ------------------------------------------------------------------ site url / mail */
 function site_url(string $path = ''): string {
+    $path = clean_path($path) === './' ? '' : clean_path($path);
     $host = (string)($_SERVER['HTTP_HOST'] ?? '');
     if (!preg_match('/^[A-Za-z0-9.-]+(:\d{1,5})?$/', $host)) $host = trim(setting('company_web')) ?: 'localhost';
     $https = !empty($_SERVER['HTTPS']) || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
@@ -157,4 +158,26 @@ function ago(string $ts): string {
     if ($d < 86400) return (int)($d / 3600) . ' h ago';
     if ($d < 86400 * 8) return (int)($d / 86400) . ' day' . ((int)($d / 86400) === 1 ? '' : 's') . ' ago';
     return dt($ts);
+}
+
+/* ---------- clean web addresses: no ".php" in any link the visitor sees ---------- */
+/** Turn 'training.php?x=1' into 'training?x=1' and 'index.php' into './'. Links to other sites, mailto:, tel: and files are left alone. */
+function clean_path(string $v): string {
+    if ($v === '') return $v;
+    if (preg_match('~^(?:[a-z][a-z0-9+.-]*:)?//([^/?#]*)~i', $v, $m)) {   // absolute link: only touch our own host
+        $own = (string)($_SERVER['HTTP_HOST'] ?? '');
+        if ($own === '' || strcasecmp($m[1], $own) !== 0) return $v;
+    } elseif (preg_match('~^[a-z][a-z0-9+.-]*:~i', $v)) return $v;     // mailto:, tel:, javascript: ...
+    $cut = strcspn($v, '?#'); $path = substr($v, 0, $cut); $rest = substr($v, $cut);
+    if ($path === '') return $v;                                         // '?page=2' or '#top': stays on the current page
+    $path = preg_replace('~(^|/)index\.php$~', '$1', $path);
+    if ($path === '') $path = './';
+    $path = preg_replace('~\.php$~', '', $path);
+    return $path . $rest;
+}
+/** Output filter for HTML pages: cleans every href/action so new pages never need to think about it. */
+function clean_html(string $html): string {
+    foreach (headers_list() as $h) if (stripos($h, 'content-type:') === 0 && stripos($h, 'text/html') === false) return $html;   // JSON, CSV, PDF, images ...
+    if (strpos($html, '.php') === false) return $html;
+    return preg_replace_callback('~(<[^>]*?\b(?:href|action|formaction)\s*=\s*)(["\'])(.*?)\2~is', fn($m) => $m[1] . $m[2] . clean_path($m[3]) . $m[2], $html) ?? $html;
 }

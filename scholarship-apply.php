@@ -67,6 +67,12 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
     <?php if ($accepting): ?>
     <form method="post" action="scholarship-apply.php<?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>
       <?= csrf_field() ?>
+      <div class="field"><label>Were you referred by someone?</label>
+        <div class="radio-row" style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0">
+          <label><input type="radio" name="referred" value="yes" <?= $v['referred'] === 'yes' ? 'checked' : '' ?> required> Yes</label>
+          <label><input type="radio" name="referred" value="no" <?= $v['referred'] === 'no' ? 'checked' : '' ?>> No</label></div><?= $err('referred') ?></div>
+      <div class="field" id="refWrap" style="<?= $v['referred'] === 'yes' ? '' : 'display:none' ?>"><label for="referrer_name">Name of the person who referred you</label><input id="referrer_name" name="referrer_name" value="<?= e($v['referrer_name']) ?>" maxlength="120" placeholder="Their full name" autocomplete="off"><?= $err('referrer_name') ?></div>
+      <script>(function(){var w=document.getElementById('refWrap'),i=document.getElementById('referrer_name');document.querySelectorAll('input[name=referred]').forEach(function(r){r.addEventListener('change',function(){var y=r.value==='yes'&&r.checked;if(r.checked){w.style.display=y?'':'none';if(y)i.focus()}})})})();</script>
       <div class="field"><label for="course_id">Course you want to study</label>
         <select id="course_id" name="course_id" required><option value="">Select a course</option>
           <?php foreach ($courses as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (string)$c['id'] === $v['course_id'] ? 'selected' : '' ?>><?= e($c['title']) ?></option><?php endforeach; ?>
@@ -81,12 +87,6 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
         <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" value="<?= e($v['email']) ?>" autocomplete="email" required><?= $err('email') ?></div>
         <div class="field"><label for="phone">Phone number</label><input id="phone" name="phone" type="tel" value="<?= e($v['phone']) ?>" autocomplete="tel" placeholder="+234…" required><?= $err('phone') ?></div>
       </div>
-      <div class="field"><label>Were you referred by someone?</label>
-        <div class="radio-row" style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0">
-          <label><input type="radio" name="referred" value="yes" <?= $v['referred'] === 'yes' ? 'checked' : '' ?> required> Yes</label>
-          <label><input type="radio" name="referred" value="no" <?= $v['referred'] === 'no' ? 'checked' : '' ?>> No</label></div><?= $err('referred') ?></div>
-      <div class="field" id="refWrap" style="<?= $v['referred'] === 'yes' ? '' : 'display:none' ?>"><label for="referrer_name">Name of the person who referred you</label><input id="referrer_name" name="referrer_name" value="<?= e($v['referrer_name']) ?>" maxlength="120" placeholder="Their full name" autocomplete="off"><?= $err('referrer_name') ?></div>
-      <script>(function(){var w=document.getElementById('refWrap'),i=document.getElementById('referrer_name');document.querySelectorAll('input[name=referred]').forEach(function(r){r.addEventListener('change',function(){var y=r.value==='yes'&&r.checked;if(r.checked){w.style.display=y?'':'none';if(y)i.focus()}})})})();</script>
       <div class="as-confirm"><b>Before you apply, please confirm</b>
         <label><input type="checkbox" name="laptop" value="1" <?= post('laptop') === '1' ? 'checked' : '' ?>> I have a working laptop or computer for the classes</label><?= $err('laptop') ?>
         <label><input type="checkbox" name="internet" value="1" <?= post('internet') === '1' ? 'checked' : '' ?>> I have reliable internet access for live online classes</label><?= $err('internet') ?>

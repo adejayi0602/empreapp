@@ -14,7 +14,7 @@ $isFetch = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $act = post('action', 12);
-    if ($act === 'start' && !$att && !in_array($a['status'], ['Enrolled'], true)) {
+    if ($act === 'start' && !$att && !in_array($a['status'], ['Enrolled'], true) && empty($a['exception'])) {
         if (post('ready') !== '1' || post('honest') !== '1') { flash('Please tick both boxes to confirm you are ready and that the work will be your own.', 'fail'); redirect('assessment.php?k=' . $a['akey']); }
         sch_start_attempt($a); redirect('assessment.php?k=' . $a['akey']);
     }
@@ -36,7 +36,9 @@ include __DIR__ . '/inc/head.php';
 <section class="section"><div class="container as-wrap">
 <?php foreach (($_SESSION['flash'] ?? []) as $f) { echo '<div class="alert ' . ($f[0] === 'fail' ? 'fail' : 'ok') . '">' . e($f[1]) . '</div>'; } unset($_SESSION['flash']);
 
-if ($a['status'] === 'Enrolled'): ?>
+if (!empty($a['exception']) && $a['status'] !== 'Enrolled' && !$att): ?>
+  <div class="form-card as-card"><h3>You do not need to take the assessment 🎉</h3><p>Our team has selected you directly. <?= $a['status'] === 'Invited' ? 'Please check your email (and spam folder) for your private enrolment link.' : 'We will email you your enrolment link shortly.' ?></p></div>
+<?php elseif ($a['status'] === 'Enrolled'): ?>
   <div class="form-card as-card"><h3>You are already enrolled 🎓</h3><p>Sign in to your student portal to continue.</p><a class="btn btn-primary" href="student-login.php">Sign in</a></div>
 
 <?php elseif ($att && $att['status'] === 'In progress'):

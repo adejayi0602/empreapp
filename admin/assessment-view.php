@@ -5,6 +5,8 @@ $a = q1("SELECT a.*, c.title ctitle FROM sch_applicants a JOIN courses c ON c.id
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $act = post('action', 20); $back = 'assessment-view.php?id=' . $id;
     if ($act === 'invite') { if ($a['score'] === null) flash('This applicant has not finished the assessment yet.', 'fail'); elseif (sch_invite($id, $me)) flash('Congratulation email sent with a fresh ' . (int)sch('link_days') . '-day enrol link.'); else flash('Could not send.', 'fail'); }
+    elseif ($act === 'exempt') { if (sch_exempt($id, $me, trim(post('note', 200)))) flash('Marked as Exception. The congratulation email with an enrol link has been sent, and the assessment is skipped.'); else flash('Could not exempt this applicant.', 'fail'); }
+    elseif ($act === 'waitlist_resend') { if (sch_waitlist_resend($id, $me)) flash('Waitlist email sent again.'); else flash('This applicant is not on the waitlist.', 'fail'); }
     elseif ($act === 'waitlist') { if (sch_waitlist($id, $me)) flash('Moved to the waitlist and emailed.'); else flash('Could not waitlist this applicant.', 'fail'); }
     elseif ($act === 'reopen') { sch_reopen($id, $me); flash('Assessment reopened. The applicant has been emailed a fresh link.'); }
     elseif ($act === 'resend_assess') { sch_send_assess_link($a); flash('Assessment link emailed again.'); }
@@ -42,7 +44,9 @@ admin_head('Applicant ' . $a['code'], 'assess'); ?>
 <div class="card"><h3>Actions</h3><form method="post" style="display:flex;gap:8px;flex-wrap:wrap"><?= csrf_field() ?>
 <?php if ($a['status'] !== 'Enrolled'): ?>
 <button class="btn" name="action" value="invite" <?= $has ? '' : 'disabled' ?> onclick="return confirm('Send the congratulation email with an enrol link<?= $has && !$pass ? ' (this applicant is BELOW the cut-off)' : '' ?>?')">🎉 <?= $a['status'] === 'Invited' ? 'Send a new enrol link' : 'Send congratulation + enrol link' ?></button>
-<button class="btn ghost" name="action" value="waitlist" <?= $has && $a['status'] !== 'Invited' ? '' : 'disabled' ?>>⏳ Waitlist</button>
+<button class="btn" style="background:#F77F00;border-color:#F77F00" name="action" value="exempt" onclick="return confirm('Skip the assessment, mark this applicant as Exception and email an enrol link?')">⭐ Exempt &amp; invite<?= !empty($a['referred']) ? ' (referred)' : '' ?></button>
+<button class="btn ghost" name="action" value="waitlist" <?= $a['status'] !== 'Invited' ? '' : 'disabled' ?>>⏳ Move to waitlist</button>
+<?php if ($a['status'] === 'Waitlisted'): ?><button class="btn ghost" name="action" value="waitlist_resend">📧 Resend waitlist email</button><?php endif; ?>
 <button class="btn ghost" name="action" value="reopen" onclick="return confirm('Void the current attempt and let this applicant sit the assessment again?')">🔄 Reopen assessment (retake)</button>
 <button class="btn ghost" name="action" value="resend_assess">📧 Resend assessment link</button>
 <?php else: ?><span class="muted">Enrolled <?= e(dt($a['enrolled_at'])) ?>. Nothing more to do here. Payment is handled under Payments to confirm.</span><?php endif; ?></form>

@@ -6,7 +6,7 @@
 const SCH_SECTIONS = ['verbal' => 'Verbal', 'quantitative' => 'Quantitative', 'computer' => 'Computer', 'maths' => 'Mathematics'];
 const SCH_DEFAULTS = [
     'dates_on' => '1', 'open_date' => '2026-12-23', 'close_date' => '2027-01-22', 'late_close_date' => '2027-01-30',
-    'cutoff' => '40', 'minutes' => '60', 'per_section' => '8', 'mix_beg' => '35', 'mix_int' => '40', 'mix_dif' => '25', 'shuffle' => '1', 'link_days' => '15', 'apply_cap' => '500',
+    'cutoff' => '40', 'minutes' => '60', 'per_section' => '15', 'mix_beg' => '40', 'mix_int' => '33', 'mix_dif' => '27', 'shuffle' => '1', 'link_days' => '15', 'apply_cap' => '500',
     'waitlist_url' => '', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
 ];
 function sch(string $k): string {
@@ -40,7 +40,7 @@ function scholarship_schema(PDO $pdo): void {
         $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('enrol_override_migrated','1')");
     }
     learn_add_cols($pdo, 'sch_questions', ['level' => "TEXT DEFAULT 'beginner'", 'scenario' => 'INTEGER DEFAULT 0']);
-    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT', 'referred' => 'INTEGER DEFAULT 0', 'referrer_name' => 'TEXT']);
+    learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT', 'referred' => 'INTEGER DEFAULT 0', 'referrer_name' => 'TEXT', 'exception' => 'INTEGER DEFAULT 0', 'exception_note' => 'TEXT', 'waitlist_mailed_at' => 'TEXT']);
     learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
         $st = $pdo->prepare("INSERT INTO sch_questions(course_id,section,question,a,b,c,d,correct,active,sort) VALUES(NULL,?,?,?,?,?,?,?,1,?)");
@@ -76,6 +76,12 @@ function scholarship_schema(PDO $pdo): void {
         // retire exact duplicate questions (the later copy is switched off, never deleted, so old attempts still grade)
         $pdo->exec("UPDATE sch_questions SET active=0 WHERE id NOT IN (SELECT MIN(id) FROM sch_questions GROUP BY lower(trim(question)))");
         $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3','1') ON CONFLICT(k) DO UPDATE SET v='1'"); $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3b','1') ON CONFLICT(k) DO UPDATE SET v='1'");
+    }
+    // one-time: exactly 300 active questions (60 per test = 15 per section) and 60 minutes, 40% cut-off
+    if (!$pdo->query("SELECT v FROM settings WHERE k='sch_bank3c'")->fetchColumn() && $pdo->query("SELECT v FROM settings WHERE k='sch_bank3'")->fetchColumn()) {
+        $pdo->exec("UPDATE sch_questions SET question='Which of these is the safest way to keep all your passwords?', a='On a sticky note on your monitor', b='In a reputable password manager', c='In a message sent to your friends', d='In a file called passwords on your desktop', correct='B', active=1, level='intermediate', scenario=0 WHERE active=0 AND question='Which of these is the strongest password?'");
+        foreach (['per_section' => '15', 'minutes' => '60', 'cutoff' => '40'] as $k => $v) $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_$k','$v') ON CONFLICT(k) DO UPDATE SET v='$v'");
+        $pdo->exec("INSERT INTO settings(k,v) VALUES('sch_bank3c','1') ON CONFLICT(k) DO UPDATE SET v='1'");
     }
 }
 
@@ -290,7 +296,10 @@ function sch_invite(int $id, string $by): bool {
     run("UPDATE sch_applicants SET status='Invited', token=?, token_expires=?, invited_at=?, invites=invites+1, updated_at=? WHERE id=?", [$token, $exp, now(), now(), $id]);
     $fee = course_fee($course, true); $first = explode(' ', $a['name'])[0];
     $feeLine = $fee > 0 ? "Pay the application fee of " . money($fee) . " on the portal. Please pay only through the portal, after you sign in, using the bank details shown there. Your tuition is fully waived, and your portal unlocks once our team confirms your payment." : "Your tuition is fully waived, and our team will unlock your portal after you sign in.";
-    $text = "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n"
+    $lead = !empty($a['exception']) || $a['score'] === null
+        ? "Congratulations! Our team has selected you for the Empre Technologies Academy scholarship, and you have been offered a place on {$course['title']}. You do not need to take the assessment.\n\n"
+        : "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n";
+    $text = $lead
         . "Here is what to do next:\n1. Use the button below to complete your enrolment. Your details are already filled in. You only choose a password.\n2. Sign in to your student portal.\n3. $feeLine\n\n"
         . "This link is for you only and stays valid for $days days, until " . dt($exp, 'j F Y') . ". If it expires, contact us and we will send a new one.\n\n"
         . "Classes begin with an orientation on " . sch('orientation') . ". We are glad to have you.";
@@ -298,15 +307,30 @@ function sch_invite(int $id, string $by): bool {
     log_act('scholarship', $id, 'Congratulation email ' . ($ok ? 'sent' : 'FAILED') . ' by ' . $by);
     return true;
 }
+/** Exception: skip the assessment (for example a referred applicant) and invite them straight to enrol. */
+function sch_exempt(int $id, string $by, string $note = ''): bool {
+    $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a || $a['status'] === 'Enrolled') return false;
+    $why = $note !== '' ? $note : (!empty($a['referred']) ? 'Referred by ' . $a['referrer_name'] : 'Exempted by staff');
+    run("UPDATE sch_applicants SET exception=1, exception_note=?, updated_at=? WHERE id=?", [$why, now(), $id]);
+    log_act('scholarship', $id, 'Marked as Exception (' . $why . ') by ' . $by);
+    return sch_invite($id, $by);
+}
 function sch_waitlist(int $id, string $by): bool {
     $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a || in_array($a['status'], ['Enrolled', 'Invited'], true)) return false;
     run("UPDATE sch_applicants SET status='Waitlisted', waitlisted_at=?, updated_at=? WHERE id=?", [now(), now(), $id]);
     $url = trim(sch('waitlist_url')); $first = explode(' ', $a['name'])[0];
-    $text = "Thank you for taking the Empre Technologies Academy scholarship assessment. Your score was below the mark for this first intake, so you are on our waitlist.\n\nWe will contact you if a place opens up or when the next intake is announced."
+    $intro = $a['score'] === null ? "Thank you for applying for the Empre Technologies Academy scholarship. All places for this first intake are allocated, so you are on our waitlist." : "Thank you for taking the Empre Technologies Academy scholarship assessment. Your score was below the mark for this first intake, so you are on our waitlist.";
+    $text = $intro . "\n\nWe will contact you if a place opens up or when the next intake is announced."
         . ($url !== '' ? "\n\nIn the meantime, join our WhatsApp group to get updates, tips and announcements." : '') . "\n\nKeep learning. Your effort already counts.";
-    sch_mail($a['email'], 'Your Empre scholarship application: waitlist', 'You are on the waitlist, ' . $first, $text, $url !== '' ? 'Join the WhatsApp group' : '', $url, 'info');
-    log_act('scholarship', $id, 'Moved to waitlist by ' . $by);
+    $sent = sch_mail($a['email'], 'Your Empre scholarship application: waitlist', 'You are on the waitlist, ' . $first, $text, $url !== '' ? 'Join the WhatsApp group' : '', $url, 'info');
+    if ($sent) run("UPDATE sch_applicants SET waitlist_mailed_at=? WHERE id=?", [now(), $id]);
+    log_act('scholarship', $id, 'Moved to waitlist by ' . $by . ($url === '' ? ' (no WhatsApp group link is set yet)' : ''));
     return true;
+}
+/** Send the waitlist email again (with the WhatsApp group link) to someone already on the waitlist. */
+function sch_waitlist_resend(int $id, string $by): bool {
+    $a = q1("SELECT status FROM sch_applicants WHERE id=?", [$id]); if (!$a || $a['status'] !== 'Waitlisted') return false;
+    return sch_waitlist($id, $by . ' (resend)');
 }
 
 /* ---------- support tickets ---------- */
@@ -326,5 +350,5 @@ function sch_wa_help_link(string $code = ''): string { return wa_link('Hello Emp
 function sch_status_badge(array $a): string {
     $s = $a['status'];
     if ($s === 'Invited' && $a['token_expires'] && strtotime($a['token_expires']) < time()) $s = 'Link expired';
-    return badge($s);
+    return badge($s) . (!empty($a['exception']) ? ' <span class="b b-pending" title="' . e((string)($a['exception_note'] ?? '')) . '">⭐ Exception</span>' : '');
 }

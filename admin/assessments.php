@@ -10,7 +10,7 @@ function sch_filter(): array {
     global $fc, $fs, $fr, $fq, $fa, $fb, $STAT, $cut; $w = []; $p = [];
     if ($fc) { $w[] = 'a.course_id=?'; $p[] = $fc; }
     if (in_array($fs, $STAT, true)) { $w[] = 'a.status=?'; $p[] = $fs; }
-    if ($fr === 'above') $w[] = "a.score IS NOT NULL AND a.score >= $cut"; elseif ($fr === 'below') $w[] = "a.score IS NOT NULL AND a.score < $cut";
+    if ($fr === 'referred') $w[] = 'a.referred=1'; elseif ($fr === 'exception') $w[] = 'a.exception=1'; elseif ($fr === 'above') $w[] = "a.score IS NOT NULL AND a.score >= $cut"; elseif ($fr === 'below') $w[] = "a.score IS NOT NULL AND a.score < $cut";
     if ($fq !== '') { $w[] = '(a.name LIKE ? OR a.code LIKE ? OR a.email LIKE ? OR a.phone LIKE ?)'; array_push($p, "%$fq%", "%$fq%", "%$fq%", "%$fq%"); }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fa)) { $w[] = 'date(a.applied_at)>=?'; $p[] = $fa; }
     if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fb)) { $w[] = 'date(a.applied_at)<=?'; $p[] = $fb; }
@@ -26,11 +26,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ok = 0; $skip = 0;
     foreach (array_unique($ids) as $id) {
         $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a) continue;
-        if ($act === 'invite') { if ($a['score'] !== null && $a['status'] !== 'Enrolled' && sch_invite($id, $me)) $ok++; else $skip++; }
-        elseif ($act === 'waitlist') { if ($a['score'] !== null && sch_waitlist($id, $me)) $ok++; else $skip++; }
+        if ($act === 'exempt') { if ($a['status'] !== 'Enrolled' && sch_exempt($id, $me)) $ok++; else $skip++; }
+        elseif ($act === 'waitlist_resend') { if (sch_waitlist_resend($id, $me)) $ok++; else $skip++; }
+        elseif ($act === 'invite') { if ($a['score'] !== null && $a['status'] !== 'Enrolled' && sch_invite($id, $me)) $ok++; else $skip++; }
+        elseif ($act === 'waitlist') { if (sch_waitlist($id, $me)) $ok++; else $skip++; }
         elseif ($act === 'reopen') { if ($a['status'] !== 'Enrolled') { sch_reopen($id, $me); $ok++; } else $skip++; }
     }
-    $word = ['invite' => 'congratulation email(s) sent', 'waitlist' => 'waitlist email(s) sent', 'reopen' => 'assessment(s) reopened'][$act] ?? 'done';
+    $word = ['invite' => 'congratulation email(s) sent', 'waitlist' => 'waitlist email(s) sent', 'exempt' => 'exception(s) invited to enrol, assessment skipped', 'waitlist_resend' => 'waitlist email(s) sent again', 'reopen' => 'assessment(s) reopened'][$act] ?? 'done';
     flash("$ok $word" . ($skip ? ", $skip skipped (no score yet, already enrolled or already handled)." : '.')); redirect($ret);
 }
 [$w, $p] = sch_filter();
@@ -58,14 +60,17 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <form class="bar" method="get"><input class="grow" name="q" placeholder="Search name, application no., email, phone…" value="<?= e($fq) ?>">
 <select name="course"><option value="">All courses</option><?php foreach ($courses as $c): ?><option value="<?= $c['id'] ?>" <?= $fc === (int)$c['id'] ? 'selected' : '' ?>><?= e($c['title']) ?></option><?php endforeach; ?></select>
 <select name="status"><option value="">Any status</option><?php foreach ($STAT as $s): ?><option <?= $fs === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select>
-<select name="result"><option value="">Any score</option><option value="above" <?= $fr === 'above' ? 'selected' : '' ?>>At or above cut-off</option><option value="below" <?= $fr === 'below' ? 'selected' : '' ?>>Below cut-off</option></select>
+<select name="result"><option value="">Any score</option><option value="above" <?= $fr === 'above' ? 'selected' : '' ?>>At or above cut-off</option><option value="below" <?= $fr === 'below' ? 'selected' : '' ?>>Below cut-off</option><option value="referred" <?= $fr === 'referred' ? 'selected' : '' ?>>🤝 Referred applicants</option><option value="exception" <?= $fr === 'exception' ? 'selected' : '' ?>>⭐ Exceptions</option></select>
 <input type="date" name="from" value="<?= e($fa) ?>" title="Applied from"><input type="date" name="to" value="<?= e($fb) ?>" title="Applied to">
 <button class="btn dark">Filter</button><a class="btn ghost" href="?<?= e($qs . ($qs ? '&' : '')) ?>export=csv">Export CSV</a><a class="btn ghost" href="assessment-emails.php">📧 Emails sent &amp; delivery</a><a class="btn ghost" href="assessment-feedback.php">💬 Feedback &amp; referrals</a></form>
+<?php if (trim(sch('waitlist_url')) === ''): ?><div class="alert warn">The WhatsApp group link is not set yet, so waitlist emails go out without it. Add it under <a href="assessment-settings.php">Intake settings</a>, then use “Resend waitlist email”.</div><?php endif; ?>
 <form method="post" id="bulk" class="card"><?= csrf_field() ?>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
 <b>With selected:</b>
 <button class="btn sm" name="action" value="invite" onclick="return chk('Send the congratulation email with an enrol link to the selected applicants?')">🎉 Send congratulation</button>
-<button class="btn sm ghost" name="action" value="waitlist" onclick="return chk('Move the selected applicants to the waitlist and email them?')">⏳ Waitlist</button>
+<button class="btn sm" style="background:#F77F00;border-color:#F77F00" name="action" value="exempt" onclick="return chk('EXEMPT the selected applicants from the assessment, mark them as Exception and email them an enrol link? This works for referred applicants and for anyone else you choose.')">⭐ Exempt &amp; invite</button>
+<button class="btn sm ghost" name="action" value="waitlist" onclick="return chk('Move the selected applicants to the waitlist? They get the waitlist email with the WhatsApp group link straight away. This works with or without a score.')">⏳ Move to waitlist</button>
+<button class="btn sm ghost" name="action" value="waitlist_resend" onclick="return chk('Send the waitlist email with the WhatsApp group link again to the selected waitlisted applicants?')">📧 Resend waitlist email</button>
 <button class="btn sm ghost" name="action" value="reopen" onclick="return chk('Void the selected assessments and let those applicants sit it again?')">🔄 Reopen assessment</button>
 <span class="muted small" style="margin-left:auto">Or act on everyone shown:</span>
 <button class="btn sm" name="action" value="invite_above" onclick="return confirm('Email EVERY scored applicant shown here who is at or above the cut-off and not yet invited?')">🎉 Invite all above cut-off</button>

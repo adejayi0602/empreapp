@@ -102,6 +102,7 @@ function admin_head(string $title, string $active = ''): void {
         $nav['tickets'] = ['support-tickets.php', '🆘 Support requests', (int)qv("SELECT COUNT(*) FROM sch_tickets WHERE status='Open'")];
         $nav['qbank'] = ['assessment-questions.php', 'Question bank', 0];
         $nav['asettings'] = ['assessment-settings.php', 'Intake settings', 0];
+        $nav['cohorts'] = ['cohorts.php', '👥 Cohorts', 0];
     }
     if (teach_level() !== '') {   // Teaching & learning: tutors and moderators live here; admins can reach it too
         $own = teach_level() === 'own';
@@ -118,6 +119,7 @@ function admin_head(string $title, string $active = ''): void {
             $nav['learnsettings'] = ['learning-settings.php', 'Scholarship settings', 0];
             $nav['certs'] = ['certificates.php', 'Certificates', 0];
             $nav['prizes'] = ['prizes.php', '🏆 Cohort prizes', 0];
+            $nav['weekly'] = ['weekly.php', '🌟 Weekly winners', 0];
             $nav['tutors'] = ['learning-tutors.php', 'Tutors & courses', 0];
         }
         if (!in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_hg'] = ['', 'Tasks & admin', -1];

@@ -243,11 +243,13 @@ function student_badge_count(int $sid): int { return (int)qv("SELECT COUNT(*) FR
 /** Which challenges can this student see/enter? Their own courses' challenges plus all-course ones. */
 function student_challenges(int $sid): array {
     return q("SELECT ch.*, c.title ctitle, (SELECT status FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_status,
-              (SELECT reviewer_note FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_note
+              (SELECT reviewer_note FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_note,
+              (SELECT winner FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_winner,
+              (SELECT entry_id FROM challenge_votes v WHERE v.challenge_id=ch.id AND v.voter_id=?) my_vote
               FROM challenges ch LEFT JOIN courses c ON c.id=ch.course_id
               WHERE ch.active=1 AND ch.status='live' AND (ch.course_id IS NULL OR ch.course_id IN (SELECT course_id FROM enrollments WHERE student_id=? AND status IN ('Active','Completed')))
               AND (ch.student_by IS NULL OR ch.student_by<>?)
-              ORDER BY ch.id DESC", [$sid, $sid, $sid, $sid]);
+              ORDER BY ch.id DESC", [$sid, $sid, $sid, $sid, $sid, $sid]);
 }
 function can_review_challenge(array $c): bool {
     $u = admin_user(); if (!$u) return false;
@@ -376,7 +378,8 @@ function security_panel_html(string $table, array $row, string $v, ?array $codes
 
 /* ------------------------------------------------------------------ the badge catalogue (one uniform system) */
 const BADGE_CATS = ['grade' => ['Grades', '#F77F00', 'Earned for the score on every graded assignment or assessment'], 'course' => ['Course activities', '#2B9348', 'Earned for how you work through your course'],
-                    'community' => ['Community', '#7B2CBF', 'Earned for taking part in the Empre community'], 'challenge' => ['Challenges', '#C2185B', 'Earned by completing challenges, academic or everyday life']];
+                    'community' => ['Community', '#7B2CBF', 'Earned for taking part in the Empre community'], 'challenge' => ['Challenges', '#C2185B', 'Earned by completing or winning challenges, academic or everyday life'],
+                    'weekly' => ['Weekly & cohort stars', '#0B7285', 'Earned by being the Face of Empre Academy of the week, or the cohort champion or runner-up']];
 const BADGE_CATALOG = [   // code => [category, name, emoji, how it is earned, tier]
     'course_first_step'  => ['course', 'First Step',          '👣', 'Submit your first assignment or assessment', 1],
     'course_punctual'    => ['course', 'Punctual',            '⏰', 'Submit 3 pieces of work on or before their due dates', 2],

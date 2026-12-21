@@ -5,7 +5,7 @@ $cohorts = array_column(q("SELECT DISTINCT cohort FROM enrollments WHERE cohort<
 $cohort = (string)($_GET['cohort'] ?? ($cohorts[0] ?? ''));
 const PRIZE_CATS = ['badges' => ['🏅 Most badges', 'Top Badge Earner'], 'community' => ['💬 Most active in the community', 'Community Champion']];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    csrf_check(); $act = post('action', 12); $cohort = post('cohort', 80);
+    csrf_check(); $act = post('action', 20); $cohort = post('cohort', 80);
     if ($act === 'award') {
         $cat = array_key_exists(post('category'), PRIZE_CATS) ? post('category') : ''; $sid = (int)post('student_id'); $t = line(post('title', 100)) ?: PRIZE_CATS[$cat][1] ?? ''; $note = line(post('note', 200));
         $ok = $cat && (int)qv("SELECT COUNT(*) FROM enrollments WHERE student_id=? AND cohort=?", [$sid, $cohort]);
@@ -17,6 +17,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             learn_mail($st['email'], 'You won a prize: ' . $t, 'Congratulations, ' . explode(' ', $st['name'])[0] . '! 🏆', "You have been awarded the prize \"$t\" for $cohort." . ($note ? "\n\n$note" : '') . "\n\nWe will be in touch about how to collect it.", 'See my achievements', 'student-profile.php?tab=achievements', 'good', 'Prize');
             flash('Prize awarded and the student was emailed.');
         }
+    } elseif ($act === 'declare_cohort') {
+        $done = cohort_declare($cohort, post('force') === '1'); flash($done ? 'Overall winner and runner-up declared. Prizes recorded and everyone was emailed.' : 'Already declared for this cohort. Tick "Redo" to declare again.', $done ? 'ok' : 'err');
     } elseif ($act === 'remove') { run("DELETE FROM prizes WHERE id=?", [(int)post('pid')]); flash('Prize removed.'); }
     redirect('prizes.php?cohort=' . urlencode($cohort));
 }
@@ -25,7 +27,11 @@ $pr = $cohort !== '' ? q("SELECT p.*, s.name FROM prizes p JOIN students s ON s.
 admin_head('Cohort prizes', 'prizes'); ?>
 <div class="card"><h3>End-of-cohort prizes</h3><p class="muted">Two prizes are suggested for every cohort: the student with the <b>most badges</b> (grade badges and challenge badges) and the student with the highest <b>community activity</b>. Activity points: a post is worth <?= COMMUNITY_POINTS['post'] ?>, a reply or comment <?= COMMUNITY_POINTS['reply'] ?> and a reaction <?= COMMUNITY_POINTS['reaction'] ?>. The activity % is the student's share of everything the cohort did together.</p>
 <form method="get" style="display:flex;gap:10px;align-items:flex-end"><div class="f" style="margin:0"><label>Cohort</label><select name="cohort" onchange="this.form.submit()"><?php foreach ($cohorts as $c): ?><option <?= $c === $cohort ? 'selected' : '' ?>><?= e($c) ?></option><?php endforeach; ?><?php if (!$cohorts): ?><option value="">No cohort yet</option><?php endif; ?></select></div></form></div>
-<?php if ($cohort !== ''): foreach (['badges' => [$bb, 'Badges'], 'community' => [$ca, 'Community activity']] as $cat => [$rows, $lab]): $lead = $rows[0] ?? null; ?>
+<?php if ($cohort !== ''): $ob = cohort_overall_board($cohort, 10); $res = q1("SELECT * FROM cohort_results WHERE cohort=?", [$cohort]); ?>
+<div class="card"><h3>🥇 Overall winner &amp; 🥈 runner-up</h3><p class="muted">Ranked on everything a student did in the cohort: <b>10 per badge</b>, <b>5 per submission</b>, <b>1 per 10% of every grade</b> and <b>community points</b>. Set the prizes on <a href="weekly.php">Weekly winners</a>. When the cohort's finish date passes, this is declared automatically (if switched on).</p>
+<div class="tw"><table><thead><tr><th>#</th><th>Student</th><th class="num">Score</th><th>Breakdown</th></tr></thead><tbody><?php foreach ($ob as $i => $r): ?><tr><td><?= $i === 0 ? '🥇' : ($i === 1 ? '🥈' : $i + 1) ?></td><td><b><?= e($r['name']) ?></b></td><td class="num"><b><?= e((string)$r['score']) ?></b></td><td class="muted small"><?= e(achiever_line($r)) ?></td></tr><?php endforeach; if (!$ob) echo '<tr><td colspan="4" class="muted">No activity in this cohort yet.</td></tr>'; ?></tbody></table></div>
+<form method="post" style="margin-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><?= csrf_field() ?><input type="hidden" name="action" value="declare_cohort"><input type="hidden" name="cohort" value="<?= e($cohort) ?>"><?php if ($res): ?><span class="muted small">Declared <?= e(dt($res['declared_at'], 'd M Y, H:i')) ?>.</span> <label><input type="checkbox" name="force" value="1"> Redo</label><?php endif; ?><button class="btn" <?= $ob ? '' : 'disabled' ?>>Declare winner &amp; runner-up now</button></form></div>
+<?php foreach (['badges' => [$bb, 'Badges'], 'community' => [$ca, 'Community activity']] as $cat => [$rows, $lab]): $lead = $rows[0] ?? null; ?>
 <div class="card"><h3><?= e(PRIZE_CATS[$cat][0]) ?></h3><div class="tw"><table><thead><tr><th>#</th><th>Student</th><?php if ($cat === 'badges'): ?><th class="num">Badges</th><th class="num">From grades</th><th class="num">From challenges</th><?php else: ?><th class="num">Posts</th><th class="num">Replies</th><th class="num">Reactions</th><th class="num">Points</th><th class="num">Activity %</th><?php endif; ?></tr></thead><tbody>
 <?php foreach (array_slice($rows, 0, 15) as $i => $r): ?><tr><td><?= $i + 1 ?></td><td><b><?= e($r['name']) ?></b></td>
 <?php if ($cat === 'badges'): ?><td class="num"><b><?= (int)$r['badges'] ?></b></td><td class="num"><?= (int)$r['grade'] ?></td><td class="num"><?= (int)$r['challenge'] ?></td>

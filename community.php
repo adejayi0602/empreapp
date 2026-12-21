@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'react':
             $em = post('emoji', 12); if (!in_array($em, CM_EMOJIS, true)) $fail('Unknown reaction.');
             if (q1("SELECT 1 FROM reactions WHERE post_id=? AND who_type=? AND who_id=? AND emoji=?", [$pid, $v['t'], $v['id'], $em])) run("DELETE FROM reactions WHERE post_id=? AND who_type=? AND who_id=? AND emoji=?", [$pid, $v['t'], $v['id'], $em]);
-            else { run("INSERT INTO reactions(post_id,who_type,who_id,emoji) VALUES(?,?,?,?)", [$pid, $v['t'], $v['id'], $em]); if ($v['t'] === 's') badge_check_student((int)$v['id']); } break;
+            else { run("INSERT INTO reactions(post_id,who_type,who_id,emoji,created_at) VALUES(?,?,?,?,?)", [$pid, $v['t'], $v['id'], $em, now()]); if ($v['t'] === 's') badge_check_student((int)$v['id']); } break;
         case 'delete':
             if (!(($post['who_type'] === $v['t'] && (int)$post['who_id'] === $v['id']) || $canMod($ch))) $fail('You cannot delete this message.');
             delete_upload($post['image']); run("UPDATE posts SET deleted=1, body='', image=NULL, pinned=0 WHERE id=?", [$pid]); break;

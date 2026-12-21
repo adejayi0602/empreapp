@@ -203,7 +203,7 @@ function create_enrollment(int $studentId, array $course, ?string $route = null)
     $first = !(int)qv("SELECT COUNT(*) FROM enrollments WHERE student_id=?", [$studentId]);
     $direct = ($route ?? course_route($course)) === 'direct';   // normal paid enrolment: the invoice is the course fee, not the scholarship application fee
     $fee = $direct ? max(0.0, (float)$course['fee']) : course_fee($course, $first);
-    $enId = run("INSERT INTO enrollments(student_id,course_id,status,cohort,applied_at,route) VALUES(?,?,?,?,?,?)", [$studentId, $course['id'], 'Pending', lcfg('cohort_label'), now(), $direct ? 'direct' : 'scholarship']);
+    $enId = run("INSERT INTO enrollments(student_id,course_id,status,cohort,applied_at,route) VALUES(?,?,?,?,?,?)", [$studentId, $course['id'], 'Pending', cohort_default_for_new(), now(), $direct ? 'direct' : 'scholarship']);
     if ($fee > 0) new_fee_invoice($studentId, $enId, ($direct ? 'Course fee: ' : 'Scholarship application fee: ') . $course['title'], $fee);
     // Nothing unlocks by itself: an admin must confirm the payment (or approve a fee-free application) first.
     return $enId;

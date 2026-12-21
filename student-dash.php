@@ -47,6 +47,7 @@ student_bar($s, 'student-dash.php');
 echo '<section class="section sd"><div class="container">';
 foreach ($_SESSION['flash'] ?? [] as [$t, $m]) echo '<div class="alert ' . ($t === 'ok' ? 'ok' : 'fail') . '">' . e($m) . '</div>';
 unset($_SESSION['flash']);
+echo face_card_html();
 if (!$en): ?>
   <div class="sd-card"><h2>You have not applied for a course yet</h2><p>Choose a scholarship course to begin.</p><a class="btn btn-primary" href="training.php">Browse courses</a></div>
 <?php else:

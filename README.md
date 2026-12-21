@@ -91,3 +91,6 @@ Generated automatically: `sitemap.xml`, `robots.txt`, `llms.txt`, per-page canon
 - **Per course** (Admin → Courses → edit): *Follow the master setting* (default), *Scholarship*, or *Normal paid enrolment*. A course's own setting beats the master. Tick several courses on the Courses page to change enrolment, publish/hide, course fee, application fee or assessment cut-off in one go.
 - **enroll.php**: with an invitation link it is the scholarship enrolment (always on scholarship terms). Without a link it is the normal sign-up for courses set to normal enrolment, or "enrolment is by invitation" when every course is on the scholarship.
 - When a scholarship course's application dates have ended it falls back to normal enrolment (or closes), per Intake settings.
+
+## Photo credits
+Stock photos in `assets/img/photos/` are free-to-use images from Pexels (no attribution required): Tima Miroshnichenko (security), Christina Morillo (developer), ThisIsEngineering (coding desk), Kindel Media (online shopping), Kampus Production (tutoring), Thirdman (office), Jep Gambardella (office), Pexels field-engineer series (rack). Empre team photos (`team`, `mentor`, `graduate`, `classroom`, `laptop`, `thinker`) come from the Empre scholarship video brief.

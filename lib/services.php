@@ -168,12 +168,15 @@ function add_conversa_service(PDO $pdo): void {
 /** Picture for a service on the public pages: [kind, file] where kind is "scene" (illustration) or "photo". */
 function svc_visual(string $slug, string $icon = ''): ?array {
     $s = strtolower($slug);
-    if (strpos($s, 'conversa-store') === 0 || strpos($s, 'store') !== false || strpos($s, 'commerce') !== false) return ['scene', 'store'];
+    if (strpos($s, 'store') !== false || strpos($s, 'commerce') !== false) return ['scene', 'store'];
     if (strpos($s, 'conversa') === 0) return ['scene', 'ai'];
-    if (preg_match('/secur|endpoint|identity|defender|intune|access/', $s)) return ['scene', 'security'];
-    if (preg_match('/train|academy|course|learn/', $s)) return ['photo', 'classroom'];
-    if (preg_match('/consult|transform|strategy|assess/', $s)) return ['photo', 'laptop'];
-    if (preg_match('/web|software|app|design|brand|product|digital/', $s)) return ['scene', 'software'];
-    if (preg_match('/support|cloud|infra|microsoft|365|devops|it-|helpdesk|server/', $s)) return ['scene', 'it'];
+    if (preg_match('/secur|endpoint|identity|defender|intune|access/', $s)) return ['photo', 'security'];
+    if (preg_match('/train|academy|course|learn/', $s)) return ['photo', 'learn'];
+    if (preg_match('/consult|transform|strategy|assess/', $s)) return ['photo', 'meeting'];
+    if (preg_match('/web|app|software|digital/', $s)) return ['scene', 'software'];
+    if (preg_match('/design|brand|product/', $s)) return ['photo', 'dev-woman'];
+    if (preg_match('/microsoft|365/', $s)) return ['photo', 'office-women'];
+    if (preg_match('/cloud|infra|devops|server/', $s)) return ['scene', 'it'];
+    if (preg_match('/support|helpdesk|it-/', $s)) return ['photo', 'it-infra'];
     return null;
 }

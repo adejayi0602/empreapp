@@ -171,12 +171,12 @@ function svc_visual(string $slug, string $icon = ''): ?array {
     if (strpos($s, 'store') !== false || strpos($s, 'commerce') !== false) return ['scene', 'store'];
     if (strpos($s, 'conversa') === 0) return ['scene', 'ai'];
     if (preg_match('/secur|endpoint|identity|defender|intune|access/', $s)) return ['photo', 'security'];
-    if (preg_match('/train|academy|course|learn/', $s)) return ['photo', 'learn'];
+    if (preg_match('/train|academy|course|learn/', $s)) return ['photo', 'training'];
     if (preg_match('/consult|transform|strategy|assess/', $s)) return ['photo', 'meeting'];
     if (preg_match('/web|app|software|digital/', $s)) return ['scene', 'software'];
-    if (preg_match('/design|brand|product/', $s)) return ['photo', 'dev-woman'];
-    if (preg_match('/microsoft|365/', $s)) return ['photo', 'office-women'];
+    if (preg_match('/design|brand|product/', $s)) return ['photo', 'code'];
+    if (preg_match('/microsoft|365/', $s)) return ['photo', 'support'];
     if (preg_match('/cloud|infra|devops|server/', $s)) return ['scene', 'it'];
-    if (preg_match('/support|helpdesk|it-/', $s)) return ['photo', 'it-infra'];
+    if (preg_match('/support|helpdesk|it-/', $s)) return ['photo', 'infra'];
     return null;
 }

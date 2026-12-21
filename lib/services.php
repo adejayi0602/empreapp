@@ -14,7 +14,7 @@ const SERVICE_ICONS = [
     'lock' => 'Lock', 'server' => 'Server / infrastructure', 'refresh' => 'Cycle (DevOps)', 'monitor' => 'Monitor (website)',
     'code' => 'Code', 'pen' => 'Pen (design)', 'spark' => 'Sparkle (branding)', 'grad' => 'Graduation (training)',
     'chart' => 'Chart (consulting)', 'compass' => 'Compass (strategy)', 'layers' => 'Layers', 'users' => 'People',
-    'bulb' => 'Idea', 'target' => 'Target', 'handshake' => 'Handshake', 'globe' => 'Globe', 'clock' => 'Clock',
+    'bulb' => 'Idea', 'cart' => 'Shopping cart (e-commerce)', 'store' => 'Storefront', 'target' => 'Target', 'handshake' => 'Handshake', 'globe' => 'Globe', 'clock' => 'Clock',
 ];
 
 function svc_icon(string $k): string { return array_key_exists($k, SERVICE_ICONS) ? $k : 'spark'; }
@@ -123,7 +123,31 @@ function conversa_url(): string {
     return preg_match('~^https?://~i', $u) ? $u : 'https://conversaai.com.ng/';
 }
 /** Resolve a service button link: "@conversa" means the Conversa AI sign-up link above. */
-function svc_link(string $u): string { return $u === '@conversa' ? conversa_url() : $u; }
+function svc_link(string $u): string { return $u === '@conversa' ? conversa_url() : ($u === '@conversastore' ? conversastore_url() : $u); }
+/** Conversa Store: our multi-tenant e-commerce platform (Dec 2026: https://conversastore.com). */
+function conversastore_url(): string {
+    $u = function_exists('eget') ? trim(eget('conversastore_url')) : '';
+    return preg_match('~^https?://~i', $u) ? $u : 'https://conversastore.com/';
+}
+
+/** One-time (Dec 2026): Conversa Store stays a service; new address conversastore.com; described as a
+ *  multi-tenant e-commerce platform that we also build for SMEs and start-ups. Updates an existing entry or adds one. */
+function sync_conversa_store_service(PDO $pdo): void {
+    $short = 'Multi-tenant e-commerce platform for launching online stores, and the same e-commerce build for SMEs and start-ups.';
+    $desc  = "Conversa Store is Empre Technologies' multi-tenant e-commerce platform: one platform that powers many independent, branded online stores, each with its own catalogue, orders, customers and payments.\n\nWe also design and build the same kind of e-commerce solution for SMEs and start-ups, from a single branded store to a full multi-vendor marketplace, so you can sell online without starting from scratch.";
+    $pts   = "Multi-tenant platform: many branded stores on one system\nStorefront, catalogue, cart, checkout and order management\nLocal payment options and delivery workflows\nCustom e-commerce builds for SMEs and start-ups\nLaunch support, training and ongoing improvements";
+    $row = $pdo->query("SELECT id FROM services WHERE slug LIKE 'conversa-store%' OR lower(title) LIKE 'conversa store%' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    if ($row) {
+        $pdo->prepare("UPDATE services SET icon='cart', short=?, description=?, points=?, cta_label='Visit Conversa Store', cta_url='@conversastore', active=1, updated_at=? WHERE id=?")->execute([$short, $desc, $pts, now(), (int)$row['id']]);
+        return;
+    }
+    $a = $pdo->query("SELECT id FROM service_areas WHERE slug='software-digital-solutions'")->fetch(PDO::FETCH_ASSOC)
+      ?: $pdo->query("SELECT id FROM service_areas ORDER BY sort, id LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    if (!$a) return;
+    $sort = (int)$pdo->query("SELECT COALESCE(MAX(sort),0)+1 FROM services")->fetchColumn();
+    $pdo->prepare("INSERT INTO services(area_id,slug,title,icon,short,description,points,cta_label,cta_url,active,sort,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?)")
+        ->execute([(int)$a['id'], 'conversa-store', 'Conversa Store', 'cart', $short, $desc, $pts, 'Visit Conversa Store', '@conversastore', $sort, now(), now()]);
+}
 
 /** One-time: add the Conversa AI service (Nov 2026) to sites that were seeded before it existed. */
 function add_conversa_service(PDO $pdo): void {
@@ -138,4 +162,18 @@ function add_conversa_service(PDO $pdo): void {
         "Conversa AI is built by Empre Technologies to turn customer conversations into customers. It answers questions on WhatsApp and on your website, qualifies leads, and hands the conversation over to your team when a person is needed.\n\nSign up online and add the chat widget to your website with a single line of code.",
         "Answers customer questions on WhatsApp\nChat widget for your website\nQualifies leads automatically\nHands conversations over to your team when needed\nSign up online and go live with one line of code",
         'Sign up on Conversa AI', '@conversa', $sort, now(), now()]);
+}
+
+
+/** Picture for a service on the public pages: [kind, file] where kind is "scene" (illustration) or "photo". */
+function svc_visual(string $slug, string $icon = ''): ?array {
+    $s = strtolower($slug);
+    if (strpos($s, 'conversa-store') === 0 || strpos($s, 'store') !== false || strpos($s, 'commerce') !== false) return ['scene', 'store'];
+    if (strpos($s, 'conversa') === 0) return ['scene', 'ai'];
+    if (preg_match('/secur|endpoint|identity|defender|intune|access/', $s)) return ['scene', 'security'];
+    if (preg_match('/train|academy|course|learn/', $s)) return ['photo', 'classroom'];
+    if (preg_match('/consult|transform|strategy|assess/', $s)) return ['photo', 'laptop'];
+    if (preg_match('/web|software|app|design|brand|product|digital/', $s)) return ['scene', 'software'];
+    if (preg_match('/support|cloud|infra|microsoft|365|devops|it-|helpdesk|server/', $s)) return ['scene', 'it'];
+    return null;
 }

@@ -131,28 +131,96 @@ function admin_head(string $title, string $active = ''): void {
     if (can('seo.view')) $nav['seo'] = ['seo.php', 'SEO & Visibility', 0];
     if (can('services.manage')) $nav['services'] = ['services.php', 'Services', 0];
     if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', (int)qv("SELECT COUNT(*) FROM admins WHERE status='pending'")];
-    $nav['_hm'] = ['', 'My account', -1];
-    $nav['myprofile'] = ['my-profile.php', '👤 My profile', 0];
-    $nav['mysecurity'] = ['my-security.php', '🔐 Account security', 0];
+    $nav['myprofile'] = ['my-profile.php', 'My profile', 0];
+    $nav['mysecurity'] = ['my-security.php', 'Account security', 0];
+    $nav['appearance'] = ['appearance.php', 'Appearance', 0];
     $nav['settings'] = ['settings.php', can('settings.manage') ? 'Settings' : 'My account', 0];
     header('X-Robots-Tag: noindex, nofollow');
-    echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+
+    // WordPress-style menu: top-level items with icons; sub-items open under the active one.
+    $groups = [
+        ['dash',   'dashboard', 'Dashboard',   ['dashboard']],
+        ['mail',   'contacts',  'Contacts',    ['contacts']],
+        ['users',  'students',  'Students',    ['students', 'studentnew', 'payq']],
+        ['book',   'courses',   'Courses',     ['courses', 'tutors', 'certs']],
+        ['award',  'scholar',   'Scholarship', ['assess', 'tickets', 'qbank', 'asettings', 'cohorts', 'learnsettings']],
+        ['grad',   'teaching',  'Teaching',    ['teach', 'teachstudents', 'teachsched', 'announce']],
+        ['trophy', 'engage',    'Engagement',  ['challenges', 'badges', 'cm', 'cmmanage', 'weekly', 'prizes']],
+        ['check',  'tasks',     'Tasks',       ['tasks']],
+        ['globe',  'website',   'Website',     ['services', 'seo', 'appearance']],
+        ['gear',   'system',    'System',      ['maillog', 'emailset', 'staff', 'settings']],
+        ['user',   'account',   'My account',  ['myprofile', 'mysecurity']],
+    ];
+    if (!is_super()) { $groups[8][3] = ['services', 'seo']; $groups[10][3][] = 'appearance'; }
+    $strip = fn(string $l) => trim(preg_replace('/^[^\p{L}\p{N}]+/u', '', $l));
+    $menuHtml = ''; $bell = 0;
+    foreach ($groups as [$ico, $gid, $glabel, $keys]) {
+        $kids = [];
+        foreach ($keys as $k) if (isset($nav[$k]) && $nav[$k][2] !== -1) $kids[$k] = $nav[$k];
+        if (!$kids) continue;
+        $count = 0; foreach ($kids as $kk) $count += max(0, (int)$kk[2]);
+        if ($gid !== 'account') $bell += $count;
+        $open = isset($kids[$active]);
+        $first = reset($kids);
+        if (count($kids) === 1) { $glabel = $glabel === 'Dashboard' || $glabel === 'Contacts' || $glabel === 'Tasks' ? $glabel : $strip($first[1]); $first = reset($kids); }
+        $menuHtml .= '<div class="mi' . ($open ? ' cur' : '') . (count($kids) > 1 ? ' has-kids' : '') . '"><a class="mt" href="' . e($first[0]) . '"><svg class="ai" aria-hidden="true" viewBox="0 0 24 24"><use href="#a-' . $ico . '"/></svg><span class="lbl">' . e($glabel) . '</span>' . ($count ? '<i class="bub">' . $count . '</i>' : '') . '</a>';
+        if (count($kids) > 1) {
+            $menuHtml .= '<div class="sub"><div class="sub-h">' . e($glabel) . '</div>';
+            foreach ($kids as $k => [$href, $label, $n]) $menuHtml .= '<a href="' . e($href) . '" class="' . ($active === $k ? 'on' : '') . '">' . e($strip($label)) . ($n > 0 ? '<i class="bub">' . $n . '</i>' : '') . '</a>';
+            $menuHtml .= '</div>';
+        }
+        $menuHtml .= '</div>';
+    }
+    $initial = strtoupper(mb_substr((string)($u['name'] ?? '?'), 0, 1));
+    $icons = '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>'
+      . '<symbol id="a-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol>'
+      . '<symbol id="a-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>'
+      . '<symbol id="a-users" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>'
+      . '<symbol id="a-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>'
+      . '<symbol id="a-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.5 13.5 17 22l-5-3-5 3 1.5-8.5"/></symbol>'
+      . '<symbol id="a-grad" viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></symbol>'
+      . '<symbol id="a-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></symbol>'
+      . '<symbol id="a-check" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/></symbol>'
+      . '<symbol id="a-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></symbol>'
+      . '<symbol id="a-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>'
+      . '<symbol id="a-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>'
+      . '<symbol id="a-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></symbol>'
+      . '<symbol id="a-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>'
+      . '<symbol id="a-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10"/></symbol>'
+      . '<symbol id="a-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>'
+      . '<symbol id="a-collapse" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m13 8-4 4 4 4"/></symbol>'
+      . '<symbol id="a-ext" viewBox="0 0 24 24"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14 21 3"/></symbol>'
+      . '</defs></svg>';
+    $newLinks = '';
+    if (can('students.create')) $newLinks .= '<a href="student-new.php">Student</a>';
+    $newLinks .= '<a href="tasks.php">Task</a>';
+    if (can('services.manage')) $newLinks .= '<a href="service-edit.php">Service</a>';
+    echo '<!DOCTYPE html><html lang="en" data-scheme="' . e(admin_scheme()) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>' . e($title) . ' | Empre Admin</title>
 <link rel="icon" href="../assets/img/favicon.png">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/css/admin.css"></head><body>
-<div class="shell"><aside class="side" id="side"><a class="brand" href="' . e(home_page()) . '"><img src="../assets/img/logo-icon.png" alt=""><span><b>Empre</b><small>ADMIN</small></span></a><nav>';
-    foreach ($nav as $k => [$href, $label, $n]) {
-        if ($n === -1) { echo '<div class="nav-h">' . e($label) . '</div>'; continue; }
-        echo '<a href="' . $href . '" class="' . ($active === $k ? 'on' : '') . '">' . e($label) . ($n ? '<i>' . $n . '</i>' : '') . '</a>';
-    }
-    echo '</nav><div class="side-foot"><a href="../index.php" target="_blank">View website ↗</a><a href="logout.php">Sign out</a>' .
-         ($u ? '<small><b style="color:#fff">' . e($u['name']) . '</b><br>' . e(($u['title'] ? $u['title'] . ' · ' : '') . role_label($u['role'])) . '</small>' : '') . '</div></aside>
-<div class="main"><header class="top"><button class="burger" onclick="document.getElementById(\'side\').classList.toggle(\'open\')" aria-label="Menu">☰</button><h1>' . e($title) . '</h1></header><div class="content">';
+<link rel="stylesheet" href="../assets/css/admin.css"><link rel="stylesheet" href="../assets/css/admin-wp.css?v=1"></head><body>' . $icons . '
+<div class="adminbar" role="navigation" aria-label="Admin bar">
+  <button class="ab-burger" type="button" aria-label="Menu" onclick="document.getElementById(\'side\').classList.toggle(\'open\')"><svg class="ai"><use href="#a-menu"/></svg></button>
+  <a class="ab-item ab-site" href="' . e(home_page()) . '"><img src="../assets/img/logo-icon.png" alt="" height="22"><span>Empre Technologies</span></a>
+  <a class="ab-item" href="../index.php" target="_blank" rel="noopener"><svg class="ai"><use href="#a-home"/></svg><span class="hide-s">Visit site</span></a>
+  <div class="ab-dd"><button class="ab-item" type="button" aria-haspopup="true"><svg class="ai"><use href="#a-plus"/></svg><span class="hide-s">New</span></button><div class="ab-menu">' . $newLinks . '</div></div>
+  <span class="ab-grow"></span>
+  <span class="ab-item ab-bell" title="Items needing attention"><svg class="ai"><use href="#a-bell"/></svg>' . ($bell ? '<i class="bub">' . $bell . '</i>' : '') . '</span>
+  <div class="ab-dd right"><button class="ab-item ab-me" type="button" aria-haspopup="true"><span class="ab-hi hide-s">Howdy, <b>' . e(explode(' ', (string)($u['name'] ?? ''))[0]) . '</b></span><span class="ab-av">' . e($initial) . '</span></button>
+    <div class="ab-menu"><div class="ab-who"><b>' . e($u['name'] ?? '') . '</b><small>' . e(($u && $u['title'] ? $u['title'] . ' · ' : '') . ($u ? role_label($u['role']) : '')) . '</small></div><a href="my-profile.php">Edit profile</a><a href="my-security.php">Account security</a><a href="appearance.php">Appearance</a><a href="logout.php">Log out</a></div></div>
+</div>
+<div class="shell"><aside class="side" id="side"><nav class="wpmenu" aria-label="Admin menu">' . $menuHtml . '</nav>
+<button class="collapse" type="button" id="collapse"><svg class="ai"><use href="#a-collapse"/></svg><span class="lbl">Collapse menu</span></button></aside>
+<div class="main"><header class="top"><h1>' . e($title) . '</h1></header><div class="content">';
     foreach ($_SESSION['flash'] ?? [] as [$type, $msg]) echo '<div class="flash ' . e($type) . '">' . e($msg) . '</div>';
     unset($_SESSION['flash']); echo mfa_banner_html();
 }
-function admin_foot(): void { echo '</div></div></div><script>document.querySelectorAll("form[data-confirm]").forEach(function(f){f.addEventListener("submit",function(e){if(!confirm(f.dataset.confirm))e.preventDefault()})});</script></body></html>'; }
+function admin_foot(): void { echo '</div></div></div><script>document.querySelectorAll("form[data-confirm]").forEach(function(f){f.addEventListener("submit",function(e){if(!confirm(f.dataset.confirm))e.preventDefault()})});
+(function(){var d=document,b=d.body;try{if(localStorage.getItem("adm_fold")==="1")b.classList.add("folded")}catch(e){}
+var c=d.getElementById("collapse");if(c)c.addEventListener("click",function(){b.classList.toggle("folded");try{localStorage.setItem("adm_fold",b.classList.contains("folded")?"1":"0")}catch(e){}});
+d.querySelectorAll(".ab-dd > button").forEach(function(x){x.addEventListener("click",function(e){e.stopPropagation();var p=x.parentNode,o=p.classList.contains("open");d.querySelectorAll(".ab-dd.open").forEach(function(y){y.classList.remove("open")});if(!o)p.classList.add("open")})});
+d.addEventListener("click",function(){d.querySelectorAll(".ab-dd.open").forEach(function(y){y.classList.remove("open")})});
+d.querySelectorAll(".mi.has-kids > .mt").forEach(function(a){a.addEventListener("click",function(e){if(window.innerWidth<=820){e.preventDefault();a.parentNode.classList.toggle("cur")}})});})();</script></body></html>'; }
 
 function activity_box(string $entity, int $id): void {
     $rows = q("SELECT * FROM activity WHERE entity=? AND entity_id=? ORDER BY id DESC LIMIT 30", [$entity, $id]);

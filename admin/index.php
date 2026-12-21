@@ -28,7 +28,44 @@ $recentS = can('students.view') ? q("SELECT * FROM students ORDER BY id DESC LIM
 $recentC = can('contacts.view') ? q("SELECT * FROM contacts ORDER BY id DESC LIMIT 6") : [];
 admin_head('Dashboard', 'dashboard'); ?>
 <p class="muted" style="margin-top:0">Welcome back, <b style="color:var(--ink)"><?= e(explode(' ', $me['name'])[0]) ?></b> · <?= e(($me['title'] ? $me['title'] . ' · ' : '') . role_label($me['role'])) ?></p>
-<?php if (can('billing.manage') && ($pq = (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'"))): ?>
+
+<?php
+$gl = [];
+if (can('students.view')) $gl[] = ['users', 'students.php', (int)qv("SELECT COUNT(*) FROM students"), 'Students'];
+if (can('contacts.view')) $gl[] = ['mail', 'contacts.php', (int)qv("SELECT COUNT(*) FROM contacts"), 'Contacts'];
+if (can('courses.view')) $gl[] = ['book', 'courses.php', (int)qv("SELECT COUNT(*) FROM courses"), 'Courses'];
+if (can('services.manage')) $gl[] = ['globe', 'services.php', (int)qv("SELECT COUNT(*) FROM services WHERE active=1"), 'Live services'];
+if (can('assess.manage')) { $gl[] = ['award', 'assessments.php', (int)qv("SELECT COUNT(*) FROM sch_applicants"), 'Scholarship applicants']; $gl[] = ['users', 'cohorts.php', (int)qv("SELECT COUNT(*) FROM cohorts"), 'Cohorts']; }
+$tpl = fn(string $ic) => '<svg class="ai"><use href="#a-' . $ic . '"/></svg>';
+?>
+<div class="welcome" id="welcome">
+  <div class="welcome-top"><h2>Welcome to Empre Admin</h2><p>Everything for the website, Empre Academy and your clients, in one place. Here are some shortcuts to get you going.</p></div>
+  <button class="dismiss" type="button" onclick="document.getElementById('welcome').style.display='none';try{localStorage.setItem('adm_welcome','0')}catch(e){}">Dismiss</button>
+  <div class="welcome-cols">
+    <div><h4>Get started</h4>
+      <?php if (can('students.create')): ?><a href="student-new.php"><?= $tpl('plus') ?>Add a student</a><?php endif; ?>
+      <?php if (can('contacts.view')): ?><a href="contacts.php"><?= $tpl('mail') ?>Review new contacts</a><?php endif; ?>
+      <?php if (can('services.manage')): ?><a href="services.php"><?= $tpl('globe') ?>Edit website services</a><?php endif; ?>
+      <a href="appearance.php"><?= $tpl('gear') ?>Choose your admin colour scheme</a></div>
+    <div><h4>Next steps</h4>
+      <?php if (can('assess.manage')): ?><a href="assessments.php"><?= $tpl('award') ?>Review scholarship applicants</a><a href="cohorts.php"><?= $tpl('users') ?>Manage cohorts</a><?php endif; ?>
+      <?php if (can('assess.manage')): ?><a href="maillog.php"><?= $tpl('mail') ?>Check the email log</a><?php endif; ?>
+      <?php if (can('seo.view')): ?><a href="seo.php"><?= $tpl('globe') ?>Improve SEO &amp; visibility</a><?php endif; ?></div>
+    <div><h4>More actions</h4>
+      <a href="../index.php" target="_blank" rel="noopener"><?= $tpl('ext') ?>Visit the website</a>
+      <a href="<?= e(conversastore_url()) ?>" target="_blank" rel="noopener"><?= $tpl('ext') ?>Conversa Store</a>
+      <a href="<?= e(conversa_url()) ?>" target="_blank" rel="noopener"><?= $tpl('ext') ?>Conversa AI</a>
+      <?php if (is_super()): ?><a href="appearance.php"><?= $tpl('gear') ?>Website theme &amp; fonts</a><?php endif; ?></div>
+  </div>
+</div>
+<script>try{if(localStorage.getItem('adm_welcome')==='0')document.getElementById('welcome').style.display='none'}catch(e){}</script>
+<div class="wp-cols">
+  <div class="card"><h3>At a glance</h3><ul class="glance"><?php foreach ($gl as [$ic, $href, $n, $lab]): ?><li><a href="<?= e($href) ?>"><?= $tpl($ic) ?><span><b><?= $n ?></b> <?= e($lab) ?></span></a></li><?php endforeach; ?></ul>
+    <p class="muted small" style="margin:12px 0 0">Website theme: <b><?= e(SITE_THEMES[site_theme()][0]) ?></b> · Admin scheme: <b><?= e(ADMIN_SCHEMES[admin_scheme()][0]) ?></b></p></div>
+  <div class="card"><h3>Our products</h3><div class="prod-links">
+    <a href="<?= e(conversastore_url()) ?>" target="_blank" rel="noopener"><svg class="ai"><use href="#a-globe"/></svg><span><b>Conversa Store</b><small>Multi-tenant e-commerce platform · conversastore.com</small></span></a>
+    <a href="<?= e(conversa_url()) ?>" target="_blank" rel="noopener"><svg class="ai"><use href="#a-mail"/></svg><span><b>Conversa AI</b><small>WhatsApp &amp; website AI assistant</small></span></a></div></div>
+</div><?php if (can('billing.manage') && ($pq = (int)qv("SELECT COUNT(*) FROM payments WHERE by_student=1 AND status='Pending'"))): ?>
 <div class="card" style="border-left:6px solid #F77F00;background:#fff7ea;margin-bottom:18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><b style="font-size:17px">💳 <?= $pq ?> student payment<?= $pq > 1 ? 's' : '' ?> waiting to be confirmed</b><br><span class="muted">Students have said they paid the application fee. Confirm to unlock their dashboards.</span></div><a class="btn" href="pay-queue.php">Review payments</a></div>
 <?php endif; ?>
 <?php if (is_super() || can('courses.edit') || can('assess.manage')): $em = enrol_master(); $ec = enrol_counts(); $myId = (int)(admin_user()['id'] ?? 0);

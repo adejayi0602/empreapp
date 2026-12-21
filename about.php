@@ -7,18 +7,13 @@ include __DIR__ . '/inc/head.php';
 ?>
 <section class="banner"><div class="container">
   <div class="crumbs"><a href="index.php">Home</a><span>/</span><span class="cur">About Us</span></div>
-  <h1>About Us</h1><p>Technology that empowers businesses to grow. A technology partner for organisations and individuals navigating a digital world.</p>
+  <h1>About Us</h1><p>An IT solutions provider and technology training hub: we run, secure and build technology for organisations, and train the people who use it.</p>
 </div></section>
 <section class="section"><div class="container split">
-  <div class="visual reveal">
-    <div class="panel"></div>
-    <div class="mark"><img src="assets/img/logo-icon.png" alt="Empre Technologies logo mark"></div>
-    <div class="float f2"><span class="ico"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-shield"/></svg></span><div><b>Protect</b><small>Systems, devices &amp; data</small></div></div>
-    <div class="float f1"><span class="ico"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-cloud"/></svg></span><div><b>Enable</b><small>Reliable digital foundations</small></div></div>
-  </div>
+  <?php include __DIR__ . '/inc/who-visual.php'; ?>
   <div class="reveal d1">
     <span class="eyebrow">Who We Are</span>
-    <h2>A technology partner for organisations and individuals navigating a digital world</h2>
+    <h2>An IT solutions provider and training hub for organisations and individuals</h2>
     <p>We are a forward-thinking technology solutions company delivering scalable, secure and practical services tailored to the needs of modern businesses.</p>
     <p>From responsive technical support and modern workplace solutions to digital product development and hands-on training, we help clients solve technology challenges and make progress with confidence.</p>
     <ul class="checks" style="margin:26px 0 34px">

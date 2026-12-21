@@ -25,6 +25,13 @@
     $$('.nav a').forEach(function(a){a.addEventListener('click',function(){toggle(false)})});
     d.addEventListener('keydown',function(e){if(e.key==='Escape')toggle(false)}); }
 
+  /* Products dropdown (click / keyboard) */
+  $$('.has-sub').forEach(function(li){
+    var b=$('.sub-btn',li);
+    b.addEventListener('click',function(e){e.stopPropagation();var o=!li.classList.contains('open');$$('.has-sub').forEach(function(x){x.classList.remove('open');$('.sub-btn',x).setAttribute('aria-expanded','false')});li.classList.toggle('open',o);b.setAttribute('aria-expanded',o)});
+  });
+  d.addEventListener('click',function(){$$('.has-sub.open').forEach(function(x){x.classList.remove('open')})});
+
   /* Hero image rollover slider */
   var hero=$('.hero');
   if(hero){

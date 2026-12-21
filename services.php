@@ -19,7 +19,8 @@ include __DIR__ . '/inc/head.php';
   <?php foreach ($a['services'] as $s): ?><?php $__n++; $__cta = trim((string)$s['cta_url']) !== '' ? svc_link(trim($s['cta_url'])) : 'contact.php?service=' . rawurlencode($s['slug']);
 $__lbl = trim((string)$s['cta_label']) !== '' ? $s['cta_label'] : 'Enquire about this'; ?>
 <article class="svc<?= $__n % 2 === 0 ? ' flip' : '' ?>" id="<?= e($s['slug']) ?>">
-  <div class="svc-art reveal"><span class="tag">SERVICE AREA <?= sprintf('%02d', $__ai + 1) ?></span><div class="big"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-<?= e(svc_icon($s['icon'])) ?>"/></svg></div></div>
+  <?php $__v = svc_visual($s['slug'], $s['icon']); ?>
+  <div class="svc-art reveal<?= $__v ? ' has-img ' . $__v[0] : '' ?>"><span class="tag">SERVICE AREA <?= sprintf('%02d', $__ai + 1) ?></span><?php if ($__v): ?><img src="assets/img/<?= $__v[0] === 'scene' ? 'scenes/' . e($__v[1]) . '.svg' : 'photos/' . e($__v[1]) . '.jpg' ?>" alt="<?= e($s['title']) ?>" loading="lazy"><?php else: ?><div class="big"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-<?= e(svc_icon($s['icon'])) ?>"/></svg></div><?php endif; ?></div>
   <div class="reveal d1"><span class="eyebrow">Service <?= sprintf('%02d', $__n) ?></span><h2><?= e($s['title']) ?></h2>
     <?php foreach (svc_paras($s['description'] ?: $s['short']) as $__p): ?><p><?= e($__p) ?></p><?php endforeach; ?>
     <ul class="checks"><?php foreach (svc_lines($s['points']) as $__pt): ?><li><span class="tick"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span><?= e($__pt) ?></span></li><?php endforeach; ?></ul>

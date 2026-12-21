@@ -118,6 +118,10 @@ function migrate(PDO $pdo): void {
         add_conversa_service($pdo);
         $pdo->exec("INSERT OR IGNORE INTO settings(k,v) VALUES('conversa_service_added','1')");
     }
+    if (!$pdo->query("SELECT 1 FROM settings WHERE k='conversastore_synced'")->fetch()) {
+        sync_conversa_store_service($pdo);
+        $pdo->exec("INSERT OR IGNORE INTO settings(k,v) VALUES('conversastore_synced','1')");
+    }
     common_schema($pdo);
     learn_schema($pdo); community_schema($pdo); scholarship_schema($pdo); profile_schema($pdo); engage_schema($pdo);
     seo_schema($pdo);
@@ -268,6 +272,7 @@ require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/scholarship.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/engage.php';
+require_once __DIR__ . '/appearance.php';
 require_once __DIR__ . '/seo.php';
 seo_boot();
 if (PHP_SAPI !== 'cli') register_shutdown_function('engage_tick');

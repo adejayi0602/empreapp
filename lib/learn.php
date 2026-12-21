@@ -161,7 +161,7 @@ function student_user(): ?array {
     if ($cache !== false) return $cache;
     $cache = null;
     $id = (int)($_SESSION['student']['id'] ?? 0);
-    if ($id) { $cache = q1("SELECT * FROM students WHERE id=?", [$id]); if (!$cache || !$cache['password_hash'] || $cache['status'] === 'Withdrawn') { $cache = null; unset($_SESSION['student']); } }
+    if ($id) { $cache = q1("SELECT * FROM students WHERE id=?", [$id]); if (!$cache || !$cache['password_hash'] || $cache['status'] === 'Withdrawn' || !empty($cache['self_deactivated'])) { $cache = null; unset($_SESSION['student']); } }
     return $cache;
 }
 function student_login(int $id): void {

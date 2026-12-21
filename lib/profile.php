@@ -1,0 +1,368 @@
+<?php
+/**
+ * Profiles, account security, badges and prizes.
+ *   - Tutor sign-up, approval and tutor profiles
+ *   - Two-step sign-in (authenticator app, TOTP) and recovery codes, for staff AND students
+ *   - Self-deactivation (reversible by the owner; only an admin can delete permanently)
+ *   - Achievement badges (grade bands + challenges), community activity, cohort prizes
+ */
+
+const BADGE_BANDS = [   // minimum % => [name, emoji, colour]
+    100 => ['Perfect Score',     '🏆', '#F77F00'],
+    90  => ['Diamond Scholar',   '💎', '#2B7BB9'],
+    80  => ['Platinum Scholar',  '💠', '#5B6C8F'],
+    70  => ['Gold Learner',      '🥇', '#C99A06'],
+    60  => ['Silver Learner',    '🥈', '#8A8F98'],
+    50  => ['Bronze Learner',    '🥉', '#B4713B'],
+];
+const SKILL_LEVELS = ['Beginner', 'Intermediate', 'Advanced', 'Expert'];
+const TUTOR_PHOTO = ['png', 'jpg', 'jpeg'];
+const COMMUNITY_POINTS = ['post' => 3, 'reply' => 2, 'reaction' => 1];
+
+/* ------------------------------------------------------------------ schema */
+function profile_schema(PDO $pdo): void {
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS tutor_profile(admin_id INTEGER PRIMARY KEY REFERENCES admins(id) ON DELETE CASCADE, photo TEXT, about TEXT, phone TEXT, gender TEXT, dob TEXT, location TEXT, country TEXT DEFAULT 'Nigeria', linkedin TEXT, updated_at TEXT);
+    CREATE TABLE IF NOT EXISTS tutor_history(id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE, kind TEXT NOT NULL, title TEXT, org TEXT, from_year TEXT, to_year TEXT, note TEXT);
+    CREATE TABLE IF NOT EXISTS tutor_skills(id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, level TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS tutor_certs(id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE, name TEXT NOT NULL, issuer TEXT, year TEXT, url TEXT);
+    CREATE TABLE IF NOT EXISTS badges(id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE, enrollment_id INTEGER, kind TEXT NOT NULL,
+        name TEXT NOT NULL, emoji TEXT, pct REAL, submission_id INTEGER, challenge_id INTEGER, cohort TEXT DEFAULT '', note TEXT, awarded_by INTEGER, awarded_at TEXT);
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_badge_sub ON badges(submission_id) WHERE submission_id IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_badge_chal ON badges(student_id, challenge_id) WHERE challenge_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS ix_badge_student ON badges(student_id);
+    CREATE TABLE IF NOT EXISTS challenges(id INTEGER PRIMARY KEY, title TEXT NOT NULL, brief TEXT, course_id INTEGER, created_by INTEGER, badge_name TEXT, badge_emoji TEXT DEFAULT '🎯', due_date TEXT, active INTEGER DEFAULT 1, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS challenge_entries(id INTEGER PRIMARY KEY, challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+        enrollment_id INTEGER, proof TEXT, link TEXT, status TEXT DEFAULT 'Submitted', reviewer_note TEXT, reviewed_by INTEGER, reviewed_at TEXT, created_at TEXT, UNIQUE(challenge_id, student_id));
+    CREATE TABLE IF NOT EXISTS prizes(id INTEGER PRIMARY KEY, cohort TEXT DEFAULT '', category TEXT NOT NULL, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, awarded_by TEXT, awarded_at TEXT);
+    ");
+    learn_add_cols($pdo, 'admins', ['status' => "TEXT DEFAULT 'active'", 'phone' => 'TEXT', 'self_deactivated' => 'INTEGER DEFAULT 0', 'signup_at' => 'TEXT', 'approved_at' => 'TEXT', 'approved_by' => 'TEXT', 'signup_note' => 'TEXT',
+        'totp_secret' => 'TEXT', 'totp_enabled' => 'INTEGER DEFAULT 0', 'totp_last' => 'INTEGER DEFAULT 0', 'recovery_codes' => 'TEXT']);
+    learn_add_cols($pdo, 'students', ['instagram' => 'TEXT', 'facebook' => 'TEXT', 'x_handle' => 'TEXT', 'self_deactivated' => 'INTEGER DEFAULT 0', 'deactivated_at' => 'TEXT',
+        'totp_secret' => 'TEXT', 'totp_enabled' => 'INTEGER DEFAULT 0', 'totp_last' => 'INTEGER DEFAULT 0', 'recovery_codes' => 'TEXT']);
+    // one-time: give every grade already awarded its badge
+    if (!$pdo->query("SELECT 1 FROM settings WHERE k='badges_backfilled'")->fetch()) {
+        $pdo->exec("INSERT OR IGNORE INTO settings(k,v) VALUES('badges_backfilled','1')");
+        foreach ($pdo->query("SELECT id FROM submissions WHERE status='Graded' AND score IS NOT NULL")->fetchAll() as $r) badge_sync_submission((int)$r['id'], $pdo);
+    }
+}
+
+/* ------------------------------------------------------------------ small helpers */
+function profile_upload_ok(string $field, array $allowed): array {
+    [$file, $fname, $err] = store_upload($_FILES[$field] ?? null, $allowed);
+    return [$file, $err === 'nofile' ? 'Choose a file first.' : $err];
+}
+function social_url(string $v, string $kind): string {   // accepts a full link or a handle
+    $v = trim($v); if ($v === '') return '';
+    if (preg_match('~^https?://~i', $v)) return $v;
+    $h = ltrim($v, '@/ ');
+    $base = ['instagram' => 'https://instagram.com/', 'x' => 'https://x.com/', 'facebook' => 'https://facebook.com/', 'linkedin' => 'https://linkedin.com/in/', 'github' => 'https://github.com/'][$kind] ?? '';
+    return $base !== '' && preg_match('/^[A-Za-z0-9._-]{2,60}$/', $h) ? $base . $h : $v;
+}
+function progress_bar_html(int $pct, string $label = 'Profile complete'): string {
+    $c = $pct >= 100 ? '#1A7F4B' : '#F77F00';
+    return '<div class="pf-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' . $pct . '" aria-label="' . e($label) . '" style="margin:6px 0 14px"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:14px;margin-bottom:6px"><span>' . e($label) . '</span><span id="pfPct">' . $pct . '%' . ($pct >= 100 ? ' ✓' : '') . '</span></div>'
+        . '<div style="height:12px;background:#ece7e2;border-radius:99px;overflow:hidden"><i style="display:block;height:100%;width:' . $pct . '%;background:' . $c . ';border-radius:99px;transition:width .4s"></i></div></div>';
+}
+function completeness_pct(array $items): int {
+    $n = count($items); if (!$n) return 0; $d = 0; foreach ($items as $v) if ($v[1]) $d++;
+    return (int)floor(100 * $d / $n);
+}
+
+/* ------------------------------------------------------------------ TOTP (RFC 6238) */
+function b32_encode(string $bin): string {
+    $a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; $bits = ''; $o = '';
+    foreach (str_split($bin) as $ch) $bits .= str_pad(decbin(ord($ch)), 8, '0', STR_PAD_LEFT);
+    foreach (str_split($bits, 5) as $c) $o .= $a[bindec(str_pad($c, 5, '0'))];
+    return $o;
+}
+function b32_decode(string $s): string {
+    $a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; $s = strtoupper(preg_replace('/[^A-Za-z2-7]/', '', $s)); $bits = '';
+    foreach (str_split($s) as $ch) $bits .= str_pad(decbin(strpos($a, $ch)), 5, '0', STR_PAD_LEFT);
+    $o = ''; foreach (str_split($bits, 8) as $b) if (strlen($b) === 8) $o .= chr(bindec($b));
+    return $o;
+}
+function totp_at(string $secret, int $step): string {
+    $h = hash_hmac('sha1', pack('N*', 0) . pack('N*', $step), b32_decode($secret), true);
+    $o = ord($h[19]) & 15;
+    $n = ((ord($h[$o]) & 0x7f) << 24) | (ord($h[$o + 1]) << 16) | (ord($h[$o + 2]) << 8) | ord($h[$o + 3]);
+    return str_pad((string)($n % 1000000), 6, '0', STR_PAD_LEFT);
+}
+/** Returns the matching time step, or 0. */
+function totp_match(string $secret, string $code, int $now = 0): int {
+    $code = preg_replace('/\D/', '', $code); if (strlen($code) !== 6) return 0;
+    $cur = intdiv($now ?: time(), 30);
+    for ($d = -1; $d <= 1; $d++) if (hash_equals(totp_at($secret, $cur + $d), $code)) return $cur + $d;
+    return 0;
+}
+function mfa_new_secret(): string { return b32_encode(random_bytes(20)); }
+function mfa_uri(string $secret, string $account): string {
+    return 'otpauth://totp/' . rawurlencode('Empre Technologies:' . $account) . '?secret=' . $secret . '&issuer=' . rawurlencode('Empre Technologies') . '&algorithm=SHA1&digits=6&period=30';
+}
+function mfa_make_recovery(): array {   // [plain codes, json of hashes]
+    $plain = []; $hash = [];
+    for ($i = 0; $i < 8; $i++) { $c = strtoupper(bin2hex(random_bytes(2)) . '-' . bin2hex(random_bytes(2))); $plain[] = $c; $hash[] = hash('sha256', $c); }
+    return [$plain, json_encode($hash)];
+}
+function mfa_table(string $t): string { return $t === 'admins' ? 'admins' : 'students'; }
+/** Checks an authenticator code or a one-time recovery code for this account. */
+function mfa_check(string $table, int $id, string $input): bool {
+    $table = mfa_table($table); $u = q1("SELECT totp_secret,totp_last,recovery_codes FROM $table WHERE id=?", [$id]); if (!$u || !$u['totp_secret']) return false;
+    $step = totp_match((string)$u['totp_secret'], $input);
+    if ($step && $step > (int)$u['totp_last']) { run("UPDATE $table SET totp_last=? WHERE id=?", [$step, $id]); return true; }   // each code works once
+    $c = strtoupper(preg_replace('/\s+/', '', $input)); $list = json_decode((string)$u['recovery_codes'], true) ?: [];
+    if (preg_match('/^[0-9A-F]{4}-[0-9A-F]{4}$/', $c)) { $h = hash('sha256', $c); $k = array_search($h, $list, true);
+        if ($k !== false) { unset($list[$k]); run("UPDATE $table SET recovery_codes=? WHERE id=?", [json_encode(array_values($list)), $id]); return true; } }
+    return false;
+}
+function mfa_enable(string $table, int $id, string $secret, string $code): ?array {
+    $table = mfa_table($table); $step = totp_match($secret, $code); if (!$step) return null;
+    [$plain, $json] = mfa_make_recovery();
+    run("UPDATE $table SET totp_secret=?, totp_enabled=1, totp_last=?, recovery_codes=? WHERE id=?", [$secret, $step, $json, $id]);
+    return $plain;
+}
+function mfa_disable(string $table, int $id): void { $table = mfa_table($table); run("UPDATE $table SET totp_secret=NULL, totp_enabled=0, totp_last=0, recovery_codes=NULL WHERE id=?", [$id]); }
+function mfa_codes_left(array $u): int { return count(json_decode((string)($u['recovery_codes'] ?? ''), true) ?: []); }
+
+/* ------------------------------------------------------------------ sign-in gate shared by staff and students */
+/** Why this account cannot sign in at all (null = it may continue). */
+function acct_block_reason(string $table, array $u): ?string {
+    if ($table === 'admins') {
+        $st = (string)($u['status'] ?? 'active');
+        if ($st === 'pending') return 'Your tutor application is waiting for approval. We will email you as soon as it is approved. You cannot sign in until then.';
+        if ($st === 'declined') return 'Your tutor application was not approved. Please contact the Empre team if you have questions.';
+        if ((int)$u['active'] !== 1 && !(int)($u['self_deactivated'] ?? 0)) return 'This account has been suspended. Please contact the Super Admin.';
+    }
+    return null;
+}
+function login_pre_set(string $table, array $u): void {
+    $_SESSION['pre'] = ['t' => $table, 'id' => (int)$u['id'], 'at' => time(), 'mfa' => (int)($u['totp_enabled'] ?? 0) === 1, 'mfa_ok' => false, 'react' => (int)($u['self_deactivated'] ?? 0) === 1, 'react_ok' => false];
+}
+function login_pre(string $table): ?array {
+    $p = $_SESSION['pre'] ?? null;
+    if (!$p || $p['t'] !== $table || time() - (int)$p['at'] > 600) { unset($_SESSION['pre']); return null; }
+    return $p;
+}
+/** 'mfa' | 'react' | 'done' | '' (nothing pending) */
+function login_state(string $table): string {
+    $p = login_pre($table); if (!$p) return '';
+    if ($p['mfa'] && !$p['mfa_ok']) return 'mfa';
+    if ($p['react'] && !$p['react_ok']) return 'react';
+    return 'done';
+}
+function login_submit_code(string $table, string $code): bool {
+    $p = login_pre($table); if (!$p) return false;
+    $key = 'mfa:' . $table . ':' . $p['id'];
+    if (throttled($key, 6, 600)) return false;
+    if (mfa_check($table, (int)$p['id'], $code)) { $_SESSION['pre']['mfa_ok'] = true; return true; }
+    throttle_hit($key); return false;
+}
+function login_mfa_locked(string $table): bool { $p = login_pre($table); return $p && throttled('mfa:' . $table . ':' . $p['id'], 6, 600); }
+
+/* ------------------------------------------------------------------ tutor profile */
+function tutor_profile(int $aid): array {
+    $p = q1("SELECT * FROM tutor_profile WHERE admin_id=?", [$aid]);
+    if (!$p) { run("INSERT OR IGNORE INTO tutor_profile(admin_id,updated_at) VALUES(?,?)", [$aid, now()]); $p = q1("SELECT * FROM tutor_profile WHERE admin_id=?", [$aid]); }
+    return $p;
+}
+function tutor_items(int $aid): array {   // [label, done, tab anchor]
+    $a = q1("SELECT * FROM admins WHERE id=?", [$aid]) ?: []; $p = tutor_profile($aid);
+    $cnt = fn($t, $w = '') => (int)qv("SELECT COUNT(*) FROM $t WHERE admin_id=?$w", [$aid]);
+    return [
+        ['Profile picture', !empty($p['photo'])], ['Full name', mb_strlen(trim((string)($a['name'] ?? ''))) >= 3 && str_contains(trim((string)$a['name']), ' ')],
+        ['About me', mb_strlen(trim((string)$p['about'])) >= 30], ['Phone number', trim((string)($p['phone'])) !== ''], ['Gender', trim((string)$p['gender']) !== ''],
+        ['Date of birth', trim((string)$p['dob']) !== ''], ['Location', trim((string)$p['location']) !== ''],
+        ['Education or work history', $cnt('tutor_history') > 0], ['Basic skills', $cnt('tutor_skills', " AND kind='skill'") > 0],
+        ['Competence', $cnt('tutor_skills', " AND kind='competence'") > 0], ['Certification', $cnt('tutor_certs') > 0], ['LinkedIn profile', trim((string)$p['linkedin']) !== ''],
+    ];
+}
+function tutor_photo_html(int $aid, int $size = 72): string {
+    $p = q1("SELECT photo FROM tutor_profile WHERE admin_id=?", [$aid]); $n = (string)qv("SELECT name FROM admins WHERE id=?", [$aid]);
+    if (!empty($p['photo'])) return '<img style="width:' . $size . 'px;height:' . $size . 'px;border-radius:50%;object-fit:cover" src="profile-file.php?id=' . $aid . '&amp;v=' . substr(md5((string)$p['photo']), 0, 6) . '" alt="">';
+    return '<span style="width:' . $size . 'px;height:' . $size . 'px;border-radius:50%;background:#F77F00;color:#fff;display:inline-grid;place-items:center;font-weight:800;font-size:' . (int)($size / 2.6) . 'px">' . e(student_initials($n ?: '?')) . '</span>';
+}
+
+/* ------------------------------------------------------------------ tutor sign-up and approval */
+function tutor_notify_new(int $aid): void {
+    $a = q1("SELECT * FROM admins WHERE id=?", [$aid]); if (!$a) return;
+    $cs = implode(', ', array_column(q("SELECT c.title FROM tutor_courses t JOIN courses c ON c.id=t.course_id WHERE t.admin_id=? ORDER BY c.title", [$aid]), 'title'));
+    $body = "A new tutor has applied and is waiting for your approval.\n\nName: {$a['name']}\nEmail: {$a['email']}\nPhone: {$a['phone']}\nWants to teach: $cs\n" . ($a['signup_note'] ? "Note: {$a['signup_note']}\n" : '') . "\nReview and approve: " . site_url('admin/staff.php');
+    $to = [NOTIFY_EMAIL]; foreach (q("SELECT email FROM admins WHERE active=1 AND role='super_admin' AND email<>''") as $r) $to[] = $r['email'];
+    foreach (array_unique($to) as $t) send_mail($t, 'New tutor application: ' . $a['name'], $body);
+}
+function tutor_autoassign(): void {   // active students with no tutor on a course that has exactly one tutor go to that tutor
+    foreach (q("SELECT id FROM courses") as $c) { $t = tutors_for_course((int)$c['id']); if (count($t) === 1) run("UPDATE enrollments SET tutor_id=? WHERE course_id=? AND tutor_id IS NULL AND status='Active'", [$t[0]['id'], $c['id']]); }
+}
+function tutor_approve(int $aid, string $by): bool {
+    $a = q1("SELECT * FROM admins WHERE id=? AND status='pending'", [$aid]); if (!$a) return false;
+    run("UPDATE admins SET status='active', active=1, approved_at=?, approved_by=? WHERE id=?", [now(), $by, $aid]);
+    tutor_autoassign(); log_act('staff', $aid, 'Tutor application approved by ' . $by);
+    $html = brand_mail_html('Welcome to the team, ' . explode(' ', $a['name'])[0] . '!', "Your tutor account has been approved and is now active. Sign in to manage your profile, your courses and your students.", 'Sign in', site_url('admin/login.php'), 'good', 'Tutor account approved', '', 'You are receiving this because you applied to teach at Empre Technologies Academy.');
+    $ok = brand_send_html($a['email'], 'Your Empre tutor account is approved', $html, "Your tutor account has been approved. Sign in: " . site_url('admin/login.php'));
+    log_mail($a['email'], 'Your Empre tutor account is approved', 'tutor', $ok ? 'sent' : 'failed', $html, 'Tutor approved');
+    return true;
+}
+function tutor_decline(int $aid, string $by): bool {
+    $a = q1("SELECT * FROM admins WHERE id=? AND status='pending'", [$aid]); if (!$a) return false;
+    run("UPDATE admins SET status='declined', active=0 WHERE id=?", [$aid]); log_act('staff', $aid, 'Tutor application declined by ' . $by);
+    send_mail($a['email'], 'Your Empre tutor application', "Hello {$a['name']},\n\nThank you for your interest in teaching with Empre Technologies Academy. We are unable to approve your application at this time.\n\nYou are welcome to contact us if you have any questions.");
+    return true;
+}
+
+/* ------------------------------------------------------------------ badges */
+function badge_for_pct(float $pct): ?array {
+    foreach (BADGE_BANDS as $min => $b) if ($pct + 1e-9 >= $min) return [$min, $b[0], $b[1], $b[2]];
+    return null;
+}
+/** Create, change or remove the grade badge for one submission, based on its current score. */
+function badge_sync_submission(int $subId, ?PDO $pdo = null): void {
+    $pdo = $pdo ?: db();
+    $s = $pdo->prepare("SELECT x.id, x.status, x.score, x.enrollment_id, w.max_score, w.title, e.student_id, e.cohort FROM submissions x JOIN work_items w ON w.id=x.work_item_id JOIN enrollments e ON e.id=x.enrollment_id WHERE x.id=?");
+    $s->execute([$subId]); $r = $s->fetch(); if (!$r) return;
+    $pdo->prepare("DELETE FROM badges WHERE submission_id=?")->execute([$subId]);
+    if ($r['status'] !== 'Graded' || $r['score'] === null || $r['score'] === '') return;
+    $pct = round(100 * (float)$r['score'] / max(0.0001, (float)$r['max_score']), 1);
+    $b = badge_for_pct($pct); if (!$b) return;
+    $pdo->prepare("INSERT OR IGNORE INTO badges(student_id,enrollment_id,kind,name,emoji,pct,submission_id,cohort,note,awarded_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+        ->execute([$r['student_id'], $r['enrollment_id'], 'grade', $b[1], $b[2], $pct, $subId, (string)$r['cohort'], $r['title'], now()]);
+}
+function badge_award_challenge(int $challengeId, int $studentId, ?int $enId, ?int $by, string $note = ''): bool {
+    $c = q1("SELECT * FROM challenges WHERE id=?", [$challengeId]); if (!$c) return false;
+    $cohort = (string)($enId ? qv("SELECT cohort FROM enrollments WHERE id=?", [$enId]) : qv("SELECT cohort FROM enrollments WHERE student_id=? ORDER BY id DESC LIMIT 1", [$studentId]));
+    $st = db()->prepare("INSERT OR IGNORE INTO badges(student_id,enrollment_id,kind,name,emoji,challenge_id,cohort,note,awarded_by,awarded_at) VALUES(?,?,?,?,?,?,?,?,?,?)");
+    $st->execute([$studentId, $enId, 'challenge', $c['badge_name'] ?: $c['title'], $c['badge_emoji'] ?: '🎯', $challengeId, $cohort, $note !== '' ? $note : $c['title'], $by, now()]);
+    return $st->rowCount() > 0;
+}
+function student_badges(int $sid): array { return q("SELECT * FROM badges WHERE student_id=? ORDER BY awarded_at DESC, id DESC", [$sid]); }
+function student_badge_count(int $sid): int { return (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=?", [$sid]); }
+/** Which challenges can this student see/enter? Their own courses' challenges plus all-course ones. */
+function student_challenges(int $sid): array {
+    return q("SELECT ch.*, c.title ctitle, (SELECT status FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_status,
+              (SELECT reviewer_note FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_note
+              FROM challenges ch LEFT JOIN courses c ON c.id=ch.course_id
+              WHERE ch.active=1 AND (ch.course_id IS NULL OR ch.course_id IN (SELECT course_id FROM enrollments WHERE student_id=? AND status IN ('Active','Completed')))
+              ORDER BY ch.id DESC", [$sid, $sid, $sid]);
+}
+function can_review_challenge(array $c): bool {
+    $u = admin_user(); if (!$u) return false;
+    if ($u['role'] === 'super_admin' || (int)$c['created_by'] === (int)$u['id']) return true;
+    return $u['role'] === 'tutor' && $c['course_id'] && in_array((int)$c['course_id'], my_course_ids(), true);
+}
+
+/* ------------------------------------------------------------------ community activity and cohorts */
+function student_cohort(int $sid): string { return (string)qv("SELECT cohort FROM enrollments WHERE student_id=? AND cohort<>'' ORDER BY id DESC LIMIT 1", [$sid]); }
+function community_points(int $sid): array {
+    $posts = (int)qv("SELECT COUNT(*) FROM posts WHERE who_type='s' AND who_id=? AND parent_id IS NULL AND deleted=0", [$sid]);
+    $replies = (int)qv("SELECT COUNT(*) FROM posts WHERE who_type='s' AND who_id=? AND parent_id IS NOT NULL AND deleted=0", [$sid]);
+    $react = (int)qv("SELECT COUNT(*) FROM reactions WHERE who_type='s' AND who_id=?", [$sid]);
+    return ['posts' => $posts, 'replies' => $replies, 'reactions' => $react, 'points' => $posts * COMMUNITY_POINTS['post'] + $replies * COMMUNITY_POINTS['reply'] + $react * COMMUNITY_POINTS['reaction']];
+}
+/** Everyone in a cohort ranked by community activity. pct = share of all the cohort's activity. */
+function cohort_activity(string $cohort): array {
+    $ids = array_map('intval', array_column(q("SELECT DISTINCT e.student_id FROM enrollments e WHERE e.cohort=? AND e.status IN ('Active','Completed')", [$cohort]), 'student_id'));
+    $rows = []; $tot = 0;
+    foreach ($ids as $id) { $p = community_points($id); $n = (string)qv("SELECT name FROM students WHERE id=?", [$id]); $rows[] = ['student_id' => $id, 'name' => $n] + $p; $tot += $p['points']; }
+    foreach ($rows as &$r) $r['pct'] = $tot > 0 ? round(100 * $r['points'] / $tot, 1) : 0.0; unset($r);
+    usort($rows, fn($a, $b) => [$b['points'], $a['name']] <=> [$a['points'], $b['name']]);
+    return $rows;
+}
+function cohort_badge_board(string $cohort): array {
+    $ids = array_map('intval', array_column(q("SELECT DISTINCT e.student_id FROM enrollments e WHERE e.cohort=? AND e.status IN ('Active','Completed')", [$cohort]), 'student_id'));
+    $rows = [];
+    foreach ($ids as $id) $rows[] = ['student_id' => $id, 'name' => (string)qv("SELECT name FROM students WHERE id=?", [$id]), 'badges' => student_badge_count($id), 'grade' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='grade'", [$id]), 'challenge' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='challenge'", [$id])];
+    usort($rows, fn($a, $b) => [$b['badges'], $a['name']] <=> [$a['badges'], $b['name']]);
+    return $rows;
+}
+function student_prizes(int $sid): array { return q("SELECT * FROM prizes WHERE student_id=? ORDER BY id DESC", [$sid]); }
+
+/* ------------------------------------------------------------------ student profile completeness */
+function student_items(array $s): array {
+    $soc = trim((string)($s['linkedin'] ?? '')) . trim((string)($s['github'] ?? '')) . trim((string)($s['instagram'] ?? '')) . trim((string)($s['facebook'] ?? '')) . trim((string)($s['x_handle'] ?? ''));
+    return [
+        ['Profile picture', !empty($s['photo'])], ['Full name', mb_strlen(trim((string)$s['name'])) >= 3 && str_contains(trim((string)$s['name']), ' ')], ['About me', mb_strlen(trim((string)($s['bio'] ?? ''))) >= 30],
+        ['Phone number', trim((string)$s['phone']) !== ''], ['Gender', in_array($s['sex'] ?? '', SEXES, true)], ['Date of birth', trim((string)($s['dob'] ?? '')) !== ''],
+        ['Address or location', trim((string)($s['address'] ?? '')) !== '' || trim((string)($s['state'] ?? '')) !== ''], ['Current occupation', trim((string)($s['occupation'] ?? '')) !== ''],
+        ['Education or work history', (int)qv("SELECT COUNT(*) FROM student_history WHERE student_id=?", [$s['id']]) > 0], ['A social media link', $soc !== ''],
+    ];
+}
+
+/* ------------------------------------------------------------------ account security (password, two-step sign-in, deactivate) */
+/** Handles a POST from a security panel. $table is 'admins' or 'students'. Returns [type 'ok'|'err', message, ?recovery codes, ?signed out]. */
+function security_post(string $table, array $row, int $minPw): array {
+    $table = mfa_table($table); $id = (int)$row['id']; $act = post('action', 20); $sk = 'mfa_secret_' . $table;
+    $needPw = fn() => password_verify((string)($_POST['current'] ?? ''), (string)$row['password_hash']);
+    switch ($act) {
+    case 'password':
+        if (!$needPw()) return ['err', 'Your current password is not correct.'];
+        $n = (string)($_POST['new'] ?? ''); if (strlen($n) < $minPw) return ['err', "The new password must be at least $minPw characters."];
+        if ($n !== ($_POST['new2'] ?? '')) return ['err', 'The new passwords do not match.'];
+        if ($n === (string)($_POST['current'] ?? '')) return ['err', 'Choose a password that is different from the current one.'];
+        run("UPDATE $table SET password_hash=? WHERE id=?", [password_hash($n, PASSWORD_DEFAULT), $id]);
+        return ['ok', 'Password changed.'];
+    case 'mfa_start':
+        if ((int)$row['totp_enabled']) return ['err', 'Two-step sign-in is already on.'];
+        $_SESSION[$sk] = mfa_new_secret(); return ['ok', 'Scan the code with your authenticator app, then enter the 6-digit code to finish.'];
+    case 'mfa_cancel': unset($_SESSION[$sk]); return ['ok', 'Setup cancelled.'];
+    case 'mfa_confirm':
+        $sec = (string)($_SESSION[$sk] ?? ''); if ($sec === '') return ['err', 'Start the setup again.'];
+        if (throttled('mfaset:' . $table . $id, 8, 600)) return ['err', 'Too many tries. Please wait a few minutes.'];
+        $codes = mfa_enable($table, $id, $sec, (string)($_POST['code'] ?? ''));
+        if (!$codes) { throttle_hit('mfaset:' . $table . $id); return ['err', 'That code is not correct. Make sure your phone clock is right and try the newest code.']; }
+        unset($_SESSION[$sk]); return ['ok', 'Two-step sign-in is now ON. Save your recovery codes below.', $codes];
+    case 'mfa_off':
+        if (!$needPw()) return ['err', 'Enter your current password to turn off two-step sign-in.'];
+        mfa_disable($table, $id); return ['ok', 'Two-step sign-in is now OFF.'];
+    case 'mfa_codes':
+        if (!$needPw()) return ['err', 'Enter your current password to make new recovery codes.'];
+        if (!(int)$row['totp_enabled']) return ['err', 'Turn on two-step sign-in first.'];
+        [$plain, $json] = mfa_make_recovery(); run("UPDATE $table SET recovery_codes=? WHERE id=?", [$json, $id]);
+        return ['ok', 'New recovery codes created. The old ones no longer work.', $plain];
+    case 'deactivate':
+        if (!$needPw()) return ['err', 'Enter your current password to deactivate your account.'];
+        if ($table === 'admins') {
+            if ($row['role'] === 'super_admin') return ['err', 'A Super Admin account cannot be deactivated here. Ask another Super Admin.'];
+            run("UPDATE admins SET active=0, self_deactivated=1 WHERE id=?", [$id]); log_act('staff', $id, 'Account deactivated by its owner');
+            unset($_SESSION['admin']);
+        } else {
+            run("UPDATE students SET self_deactivated=1, deactivated_at=? WHERE id=?", [now(), $id]); log_act('student', $id, 'Account deactivated by the student');
+            unset($_SESSION['student']);
+        }
+        return ['ok', 'Your account has been deactivated. Sign in again whenever you want to reactivate it.', null, true];
+    }
+    return ['err', 'Unknown action.'];
+}
+/** The security panel. $v = 'admin' or 'student' (markup differs a little). */
+function security_panel_html(string $table, array $row, string $v, ?array $codes, int $minPw, string $accountLabel): string {
+    $a = $v === 'admin'; $card = $a ? 'card' : 'sd-card'; $f = $a ? 'f' : 'field'; $b = $a ? 'btn' : 'btn btn-primary'; $bs = $a ? 'btn sm ghost' : 'btn btn-outline-dark sm'; $bd = $a ? 'btn sm danger' : 'btn btn-outline-dark sm';
+    $csrf = csrf_field(); $secret = (string)($_SESSION['mfa_secret_' . mfa_table($table)] ?? ''); $on = (int)$row['totp_enabled'] === 1;
+    $pw = fn($name, $label, $ac) => '<div class="' . $f . '"><label for="' . $name . '">' . e($label) . '</label><input id="' . $name . '" name="' . $name . '" type="password" autocomplete="' . $ac . '" required></div>';
+    $o = '<div class="' . $card . '" id="pw"><h' . ($a ? 3 : 2) . '>Change password</h' . ($a ? 3 : 2) . '><form method="post">' . $csrf . '<input type="hidden" name="action" value="password">' . $pw('current', 'Current password', 'current-password')
+        . '<div class="' . ($a ? 'row' : 'form-row') . '"><div class="' . $f . '"><label for="new">New password <small class="muted">(at least ' . $minPw . ' characters)</small></label><input id="new" name="new" type="password" minlength="' . $minPw . '" autocomplete="new-password" required></div>'
+        . '<div class="' . $f . '"><label for="new2">Confirm new password</label><input id="new2" name="new2" type="password" minlength="' . $minPw . '" autocomplete="new-password" required></div></div><button class="' . $b . '">Change password</button></form></div>';
+    $o .= '<div class="' . $card . '" id="mfa"><h' . ($a ? 3 : 2) . '>Two-step sign-in (MFA) ' . ($on ? '<span class="b b-active" style="font-size:12px;margin-left:6px">ON</span>' : '<span class="b b-pending" style="font-size:12px;margin-left:6px">OFF</span>') . '</h' . ($a ? 3 : 2) . '>';
+    if ($codes) {
+        $o .= '<div class="' . ($a ? 'flash ok' : 'alert ok') . '"><b>Save these recovery codes now.</b> Each works once if you lose your phone. They will not be shown again.</div><div id="rcodes" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;font-family:monospace;font-size:16px;margin:10px 0">';
+        foreach ($codes as $c) $o .= '<code style="background:#f4f0ec;padding:8px 10px;border-radius:8px;text-align:center">' . e($c) . '</code>';
+        $o .= '</div>';
+    }
+    if ($on) {
+        $o .= '<p class="muted">Your account asks for a code from your authenticator app each time you sign in. Recovery codes left: <b>' . mfa_codes_left($row) . '</b>.</p>'
+            . '<form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">' . $csrf . '<div class="' . $f . '" style="margin:0"><label for="mc">Current password</label><input id="mc" name="current" type="password" autocomplete="current-password" required></div>'
+            . '<button class="' . $bs . '" name="action" value="mfa_codes">Make new recovery codes</button><button class="' . $bd . '" name="action" value="mfa_off" data-confirm-msg="Turn off two-step sign-in?">Turn off</button></form>';
+    } elseif ($secret !== '') {
+        $uri = mfa_uri($secret, $accountLabel);
+        $o .= '<p>1. Open an authenticator app (Google Authenticator, Microsoft Authenticator, Authy…) and scan this code.</p><div id="mfaQr" style="background:#fff;display:inline-block;padding:10px;border:1px solid #e5dfd9;border-radius:12px" data-uri="' . e($uri) . '"></div>'
+            . '<p class="muted small">Cannot scan? Enter this key by hand: <code id="mfaKey" style="font-size:15px;letter-spacing:.08em;word-break:break-all">' . e(trim(chunk_split($secret, 4, ' '))) . '</code></p>'
+            . '<p>2. Enter the 6-digit code the app shows.</p><form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">' . $csrf . '<div class="' . $f . '" style="margin:0"><label for="mcode">6-digit code</label><input id="mcode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></div>'
+            . '<button class="' . $b . '" name="action" value="mfa_confirm">Turn on</button><button class="' . $bs . '" name="action" value="mfa_cancel" formnovalidate>Cancel</button></form>'
+            . '<script src="' . ($a ? '../' : '') . 'assets/js/qrcode.js"></script><script>(function(){var el=document.getElementById("mfaQr");if(!el||typeof qrcode==="undefined")return;var q=qrcode(0,"M");q.addData(el.dataset.uri);q.make();el.innerHTML=q.createSvgTag(5,0)})();</script>';
+    } else {
+        $o .= '<p class="muted">Add a second step to your sign-in. After your password, you enter a 6-digit code from an authenticator app on your phone. This keeps your account safe even if someone learns your password.</p>'
+            . '<form method="post">' . $csrf . '<button class="' . $b . '" name="action" value="mfa_start">Set up two-step sign-in</button></form>';
+    }
+    $o .= '</div>';
+    $o .= '<div class="' . $card . '" id="deact"><h' . ($a ? 3 : 2) . '>Deactivate my account</h' . ($a ? 3 : 2) . '><p class="muted">Deactivating signs you out and hides your account until you sign in again and choose <b>Reactivate</b>. Nothing is deleted. Only an Empre administrator can delete an account permanently.</p>'
+        . '<form method="post" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end" data-confirm="Deactivate your account now?">' . $csrf . '<div class="' . $f . '" style="margin:0"><label for="dc">Current password</label><input id="dc" name="current" type="password" autocomplete="current-password" required></div>'
+        . '<button class="' . $bd . '" name="action" value="deactivate">Deactivate my account</button></form></div>';
+    return $o;
+}

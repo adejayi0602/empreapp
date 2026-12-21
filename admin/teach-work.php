@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($a === 'resubmit') {
             if (mb_strlen($fb) < 3) flash('Tell the student what to fix before asking them to resubmit.', 'err');
             else { run("UPDATE submissions SET status='Resubmit', feedback=?, graded_by=?, graded_at=?, score=NULL WHERE id=?", [$fb, $me['id'], now(), $sub['id']]);
+                badge_sync_submission((int)$sub['id']);
                 learn_mail($st['email'], 'Please resubmit: ' . $w['title'], 'A small change is needed', "Your tutor asked you to resubmit \"{$w['title']}\".\n\nFeedback: $fb", 'Open my assignments', 'student-work.php?e=' . $sub['eid'], 'warn', 'Resubmit requested'); flash('The student was asked to resubmit.'); }
         } else {
             $raw = str_replace(',', '.', trim(post('score', 10)));
@@ -47,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 run("UPDATE submissions SET status='Graded', score=?, feedback=?, graded_by=?, graded_at=? WHERE id=?", [round((float)$raw, 2), $fb, $me['id'], now(), $sub['id']]);
                 $pass = 100 * (float)$raw / (float)$w['max_score'] >= pass_mark($cid);
                 learn_mail($st['email'], 'Graded: ' . $w['title'], 'Your work has been graded', "{$w['title']}: " . ($raw + 0) . ' out of ' . ($w['max_score'] + 0) . ($pass ? ' (passed)' : ' (below the pass mark)') . ($fb ? "\n\nFeedback: $fb" : ''), 'See my results', 'student-work.php?e=' . $sub['eid'], $pass ? 'good' : 'warn', $pass ? 'Passed' : 'Graded');
-                learn_check_complete((int)$sub['eid']); flash('Grade saved and the student was notified.');
+                badge_sync_submission((int)$sub['id']); learn_check_complete((int)$sub['eid']); flash('Grade saved and the student was notified.');
             }
         }
         redirect("teach-work.php?id=$id#s" . (int)$sub['id']);

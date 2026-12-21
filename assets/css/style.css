@@ -762,3 +762,10 @@ a.strip-item{color:inherit}
 body.as-live .header{position:static}
 body.as-live .as-bar{top:0}
 @media(max-width:600px){.as-bar{padding:8px 12px;gap:8px;border-radius:0 0 12px 12px;font-size:14px}.as-bar .as-prog{flex:1 1 100%;order:3}}
+
+/* profile tabs, badges */
+.pf-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px;border-bottom:2px solid #ece7e2}.pf-tabs a{padding:10px 16px;border-radius:10px 10px 0 0;font-weight:700;font-size:14.5px;color:#6c6663;margin-bottom:-2px;border-bottom:2px solid transparent}
+.pf-tabs a:hover{color:#373434}.pf-tabs a.on{color:#F77F00;border-bottom-color:#F77F00;background:#fff7ee}
+.bd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}.bd{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;background:#fffaf4;border:1px solid #f0cfa8;border-radius:14px;padding:16px 10px}.bd-e{font-size:38px;line-height:1}.bd small{font-size:12px}
+.bd-guide{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}.bd-guide>span{display:flex;gap:8px;align-items:center}
+@media(max-width:600px){.pf-tabs a{padding:8px 11px;font-size:13.5px}}

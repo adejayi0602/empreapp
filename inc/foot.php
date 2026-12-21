@@ -23,7 +23,7 @@
   </div>
   <div class="footer-bottom"><div class="container">
     <span>&copy; <span data-year>2026</span> Empre Technologies Ltd. All rights reserved. &nbsp;|&nbsp; Innovation • Excellence • Integrity • Client Success</span>
-    <span><a href="index.php">Home</a> &nbsp;·&nbsp; <a href="about.php">About</a> &nbsp;·&nbsp; <a href="services.php">Services</a> &nbsp;·&nbsp; <a href="training.php">Training</a> &nbsp;·&nbsp; <a href="contact.php">Contact</a></span>
+    <span><a href="index.php">Home</a> &nbsp;·&nbsp; <a href="about.php">About</a> &nbsp;·&nbsp; <a href="services.php">Services</a> &nbsp;·&nbsp; <a href="training.php">Training</a> &nbsp;·&nbsp; <a href="contact.php">Contact</a> &nbsp;·&nbsp; <a href="tutor-signup.php">Become a tutor</a></span>
   </div></div>
 </footer>
 <button class="to-top" aria-label="Back to top"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-arrow"/></svg></button>

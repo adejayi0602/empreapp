@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($target['role'] === 'super_admin' && ($role !== 'super_admin' || !$active) && $supers() <= 1) { flash('There must always be at least one active Super Admin.', 'err'); break; }
         if ($id === (int)$me['id'] && (!$active || $role !== $target['role'])) { flash('You cannot suspend or change the access level of your own account.', 'err'); break; }
         run("UPDATE admins SET name=?,email=?,title=?,role=?,active=? WHERE id=?", [$name, $email, $title, $role, $active, $id]);
+        if ($active) { run("UPDATE admins SET status='active', self_deactivated=0, approved_at=COALESCE(approved_at, ?), approved_by=COALESCE(approved_by, ?) WHERE id=?", [now(), $me['name'], $id]); if (($target['status'] ?? 'active') === 'pending') tutor_autoassign(); }
         if ($pw !== '') { if (strlen($pw) < 10) { flash('Saved, but the new password was NOT changed: it must be at least 10 characters.', 'err'); redirect("staff.php?id=$id"); } run("UPDATE admins SET password_hash=? WHERE id=?", [password_hash($pw, PASSWORD_DEFAULT), $id]); }
         $ch = [];
         if ($role !== $target['role']) $ch[] = 'Access level: ' . role_label($role);
@@ -41,6 +42,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (q("SELECT id FROM tasks WHERE assigned_to=? AND status='In Progress'", [$id]) as $t) task_assign((int)$t['id'], null);
         }
         flash('Staff member saved.'); redirect('staff.php');
+    case 'approve':
+        if ($target && tutor_approve($id, $me['name'])) flash($target['name'] . ' is approved. Their tutor account is now active and they have been emailed.'); else flash('That application is not waiting for approval.', 'err');
+        redirect('staff.php');
+    case 'decline':
+        if ($target && tutor_decline($id, $me['name'])) flash('Application declined and the applicant was emailed.'); else flash('That application is not waiting for approval.', 'err');
+        redirect('staff.php');
     case 'delete':
         if (!$target) break;
         if ($id === (int)$me['id']) { flash('You cannot delete your own account.', 'err'); break; }
@@ -52,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     redirect('staff.php');
 }
+$pending = q("SELECT a.*, (SELECT GROUP_CONCAT(c.title, ', ') FROM tutor_courses t JOIN courses c ON c.id=t.course_id WHERE t.admin_id=a.id) courses FROM admins a WHERE a.status='pending' ORDER BY a.signup_at");
 $staff = q("SELECT a.*, (SELECT COUNT(*) FROM tasks t WHERE t.assigned_to=a.id AND t.status='In Progress') open_tasks,
                    (SELECT COUNT(*) FROM tasks t WHERE t.assigned_to=a.id AND t.status='Completed') done_tasks FROM admins a ORDER BY a.active DESC, a.name");
 admin_head($edit ? 'Edit staff member' : 'Staff & access', 'staff');
@@ -67,6 +75,10 @@ if ($edit): ?>
 <button class="btn">Save changes</button> <a class="btn ghost" href="staff.php">Cancel</a></form>
 <?php activity_box('staff', (int)$edit['id']); admin_foot(); exit; endif; ?>
 
+<?php if ($pending): ?><div class="card" style="border-left:4px solid #F77F00"><h3>Tutor applications waiting for approval (<?= count($pending) ?>)</h3><p class="muted small">Their accounts stay inactive and cannot sign in until you approve them. Approving gives them the Tutor access level and the courses they chose.</p><div class="tw"><table><thead><tr><th>Applicant</th><th>Wants to teach</th><th>Applied</th><th></th></tr></thead><tbody>
+<?php foreach ($pending as $s): ?><tr><td><b><?= e($s['name']) ?></b><br><span class="muted small"><?= e($s['email']) ?> · <?= e($s['phone']) ?></span><?= $s['signup_note'] ? '<br><span class="small">“' . e($s['signup_note']) . '”</span>' : '' ?></td><td class="small"><?= e((string)$s['courses']) ?></td><td class="muted small"><?= e(dt($s['signup_at'], 'd M Y, H:i')) ?></td>
+<td class="num"><div class="actions"><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $s['id'] ?>"><button class="btn sm" name="action" value="approve">✓ Approve</button> <button class="btn sm danger" name="action" value="decline" onclick="return confirm('Decline this application?')">Decline</button></form></div></td></tr>
+<?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <div class="card"><h3>Access levels</h3><div class="tw"><table><tbody>
 <?php foreach (ROLES as $k => $r): ?><tr><td style="white-space:nowrap"><b><?= e($r['label']) ?></b></td><td class="muted"><?= e($r['desc']) ?></td></tr><?php endforeach; ?>
 </tbody></table></div><p class="muted small" style="margin:12px 0 0">Job titles (CEO, Sales, Facilitator…) are labels used when assigning tasks. What someone can <i>do</i> is decided by their access level. Every staff member can see and update the tasks assigned to them.</p></div>
@@ -76,8 +88,8 @@ if ($edit): ?>
 <td><?= e($s['title'] ?: '—') ?></td><td><?= e(role_label($s['role'])) ?></td>
 <td class="small"><?= (int)$s['open_tasks'] ?> in progress<br><span class="muted"><?= (int)$s['done_tasks'] ?> completed</span></td>
 <td class="muted small"><?= e(dt($s['last_login'], 'd M Y, H:i')) ?></td>
-<td><?= badge($s['active'] ? 'Active' : 'Suspended') ?></td>
-<td class="num"><div class="actions"><a class="btn sm ghost" href="staff.php?id=<?= $s['id'] ?>">Edit</a>
+<td><?= badge($s['status'] === 'pending' ? 'Pending approval' : ($s['status'] === 'declined' ? 'Declined' : ($s['active'] ? 'Active' : ((int)$s['self_deactivated'] ? 'Deactivated by owner' : 'Suspended')))) ?><?= (int)$s['totp_enabled'] ? '<br><span class="muted small">🔐 MFA on</span>' : '' ?></td>
+<td class="num"><div class="actions"><a class="btn sm ghost" href="staff.php?id=<?= $s['id'] ?>">Edit</a><a class="btn sm ghost" href="my-profile.php?id=<?= $s['id'] ?>">Profile</a>
 <?php if ((int)$s['id'] !== (int)$me['id']): ?><form method="post" data-confirm="Remove <?= e($s['name']) ?>? Their open tasks will become Not Assigned."><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $s['id'] ?>"><button class="btn sm danger">Remove</button></form><?php endif; ?></div></td></tr>
 <?php endforeach; ?></tbody></table></div></div>
 

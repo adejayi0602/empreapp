@@ -119,7 +119,7 @@ function migrate(PDO $pdo): void {
         $pdo->exec("INSERT OR IGNORE INTO settings(k,v) VALUES('conversa_service_added','1')");
     }
     common_schema($pdo);
-    learn_schema($pdo); community_schema($pdo); scholarship_schema($pdo);
+    learn_schema($pdo); community_schema($pdo); scholarship_schema($pdo); profile_schema($pdo);
     seo_schema($pdo);
 }
 
@@ -266,5 +266,6 @@ if (PHP_SAPI !== 'cli' && !in_array(basename((string)($_SERVER['SCRIPT_NAME'] ??
 require_once __DIR__ . '/learn.php';
 require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/scholarship.php';
+require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/seo.php';
 seo_boot();

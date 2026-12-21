@@ -38,8 +38,8 @@ function admin_user(): ?array {
     $cache = null;
     $id = (int)($_SESSION['admin']['id'] ?? 0);
     if ($id) {
-        $u = q1("SELECT id,name,email,title,role,active FROM admins WHERE id=?", [$id]);
-        if ($u && (int)$u['active'] === 1 && isset(ROLES[$u['role']])) { $cache = $u; $_SESSION['admin']['name'] = $u['name']; }
+        $u = q1("SELECT id,name,email,title,role,active,status FROM admins WHERE id=?", [$id]);
+        if ($u && (int)$u['active'] === 1 && ($u['status'] ?? 'active') === 'active' && isset(ROLES[$u['role']])) { $cache = $u; $_SESSION['admin']['name'] = $u['name']; }
         else unset($_SESSION['admin']);
     }
     return $cache;
@@ -109,11 +109,13 @@ function admin_head(string $title, string $active = ''): void {
         $nav['teachstudents'] = ['teach-students.php', $own ? 'My students' : 'All students', 0];
         $nav['teachsched'] = ['teach-schedule.php', 'Class schedule', 0];
         $nav['announce'] = ['announcements.php', '📣 Announcements', 0];
+        if (in_array(teach_level(), ['all', 'own'], true)) $nav['challenges'] = ['challenges.php', '🎯 Challenges & badges', (int)qv("SELECT COUNT(*) FROM challenge_entries WHERE status='Submitted'")];
         $nav['cm'] = ['../community.php', '💬 Community', 0];
         if (in_array(admin_user()['role'] ?? '', ['super_admin', 'moderator'], true)) $nav['cmmanage'] = ['community.php', 'Community & channels', 0];
         if (is_super()) {
             $nav['learnsettings'] = ['learning-settings.php', 'Scholarship settings', 0];
             $nav['certs'] = ['certificates.php', 'Certificates', 0];
+            $nav['prizes'] = ['prizes.php', '🏆 Cohort prizes', 0];
             $nav['tutors'] = ['learning-tutors.php', 'Tutors & courses', 0];
         }
         if (!in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_hg'] = ['', 'Tasks & admin', -1];
@@ -124,7 +126,10 @@ function admin_head(string $title, string $active = ''): void {
     if (can('settings.manage')) $nav['emailset'] = ['email-settings.php', 'Email settings', 0];
     if (can('seo.view')) $nav['seo'] = ['seo.php', 'SEO & Visibility', 0];
     if (can('services.manage')) $nav['services'] = ['services.php', 'Services', 0];
-    if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', 0];
+    if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', (int)qv("SELECT COUNT(*) FROM admins WHERE status='pending'")];
+    $nav['_hm'] = ['', 'My account', -1];
+    $nav['myprofile'] = ['my-profile.php', '👤 My profile', 0];
+    $nav['mysecurity'] = ['my-security.php', '🔐 Account security', 0];
     $nav['settings'] = ['settings.php', can('settings.manage') ? 'Settings' : 'My account', 0];
     header('X-Robots-Tag: noindex, nofollow');
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

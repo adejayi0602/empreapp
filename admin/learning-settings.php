@@ -24,7 +24,7 @@ admin_head('Scholarship settings', 'learnsettings'); ?>
   <div class="row"><div class="f"><label>Days before a student can apply for another course</label><input type="number" name="unlock_days" min="0" max="365" value="<?= (int)lcfg('unlock_days') ?>"><small class="muted">Counted from the day the application fee is confirmed. You can unlock or hold any single student from their page.</small></div>
   <div class="f"><label>Default pass mark (%)</label><input type="number" name="pass_mark" min="1" max="100" value="<?= (int)lcfg('pass_mark') ?>"></div></div></div>
 <div class="card" style="margin:0"><h3>Intake</h3>
-  <div class="f"><label>Current cohort name</label><input name="cohort_label" maxlength="60" value="<?= e(lcfg('cohort_label')) ?>"><small class="muted">Printed on new students' records.</small></div>
+  <div class="f"><label>Current cohort name</label><?php $cur = lcfg('cohort_label'); $names = array_column(cohort_list(), 'name'); if ($cur !== '' && !in_array($cur, $names, true)) array_unshift($names, $cur); ?><select name="cohort_label"><?php foreach ($names as $n): ?><option <?= $n === $cur ? 'selected' : '' ?>><?= e($n) ?></option><?php endforeach; ?></select><small class="muted">Used for new students who apply outside every cohort's entry dates. Otherwise the cohort is picked from the application date. <a href="cohorts.php">Manage cohorts and dates →</a></small></div>
   <p class="muted small">Scholarship on or off for all courses is set on the <a href="index.php">Admin dashboard</a>. Individual courses can override it under Courses.</p>
 <div style="grid-column:1/-1"><button class="btn">Save settings</button> <a class="btn ghost" href="certificates.php">Certificate template and CEO signature →</a></div></form>
 <?php admin_foot();

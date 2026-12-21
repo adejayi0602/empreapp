@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 run("UPDATE submissions SET status='Graded', score=?, feedback=?, graded_by=?, graded_at=? WHERE id=?", [round((float)$raw, 2), $fb, $me['id'], now(), $sub['id']]);
                 $pass = 100 * (float)$raw / (float)$w['max_score'] >= pass_mark($cid);
                 learn_mail($st['email'], 'Graded: ' . $w['title'], 'Your work has been graded', "{$w['title']}: " . ($raw + 0) . ' out of ' . ($w['max_score'] + 0) . ($pass ? ' (passed)' : ' (below the pass mark)') . ($fb ? "\n\nFeedback: $fb" : ''), 'See my results', 'student-work.php?e=' . $sub['eid'], $pass ? 'good' : 'warn', $pass ? 'Passed' : 'Graded');
-                badge_sync_submission((int)$sub['id']); learn_check_complete((int)$sub['eid']); flash('Grade saved and the student was notified.');
+                badge_sync_submission((int)$sub['id']); badge_check_student((int)$sub['student_id']); learn_check_complete((int)$sub['eid']); flash('Grade saved and the student was notified.');
             }
         }
         redirect("teach-work.php?id=$id#s" . (int)$sub['id']);

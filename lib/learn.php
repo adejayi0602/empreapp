@@ -296,7 +296,7 @@ function learn_check_complete(int $enId): void {
     $s = q1("SELECT s.name,s.email,c.title FROM students s JOIN courses c ON c.id=? WHERE s.id=?", [$en['course_id'], $en['student_id']]);
     if ($s) learn_mail($s['email'], 'Your certificate is ready: ' . $s['title'], 'Congratulations, ' . explode(' ', $s['name'])[0] . '!',
         "Every assessment, assignment and your capstone project for {$s['title']} have been passed. Your certificate, signed by our CEO, is ready to download from your dashboard.", 'Download my certificate', 'student-dash.php', 'good', 'Certificate unlocked');
-    log_act('student', (int)$en['student_id'], 'Certificate issued: ' . $code);
+    log_act('student', (int)$en['student_id'], 'Certificate issued: ' . $code); badge_check_student((int)$en['student_id']);
 }
 function learn_enrollment_label(string $s): string { return $s; }
 

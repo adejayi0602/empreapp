@@ -34,10 +34,15 @@ function profile_schema(PDO $pdo): void {
     CREATE TABLE IF NOT EXISTS challenges(id INTEGER PRIMARY KEY, title TEXT NOT NULL, brief TEXT, course_id INTEGER, created_by INTEGER, badge_name TEXT, badge_emoji TEXT DEFAULT '🎯', due_date TEXT, active INTEGER DEFAULT 1, created_at TEXT);
     CREATE TABLE IF NOT EXISTS challenge_entries(id INTEGER PRIMARY KEY, challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE,
         enrollment_id INTEGER, proof TEXT, link TEXT, status TEXT DEFAULT 'Submitted', reviewer_note TEXT, reviewed_by INTEGER, reviewed_at TEXT, created_at TEXT, UNIQUE(challenge_id, student_id));
+    CREATE TABLE IF NOT EXISTS password_resets(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at TEXT NOT NULL, used_at TEXT, created_at TEXT);
     CREATE TABLE IF NOT EXISTS prizes(id INTEGER PRIMARY KEY, cohort TEXT DEFAULT '', category TEXT NOT NULL, student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, awarded_by TEXT, awarded_at TEXT);
     ");
-    learn_add_cols($pdo, 'admins', ['status' => "TEXT DEFAULT 'active'", 'phone' => 'TEXT', 'self_deactivated' => 'INTEGER DEFAULT 0', 'signup_at' => 'TEXT', 'approved_at' => 'TEXT', 'approved_by' => 'TEXT', 'signup_note' => 'TEXT',
+    learn_add_cols($pdo, 'admins', ['status' => "TEXT DEFAULT 'active'", 'phone' => 'TEXT', 'self_deactivated' => 'INTEGER DEFAULT 0', 'signup_at' => 'TEXT', 'approved_at' => 'TEXT', 'approved_by' => 'TEXT', 'signup_note' => 'TEXT', 'first_login_at' => 'TEXT',
         'totp_secret' => 'TEXT', 'totp_enabled' => 'INTEGER DEFAULT 0', 'totp_last' => 'INTEGER DEFAULT 0', 'recovery_codes' => 'TEXT']);
+    learn_add_cols($pdo, 'badges', ['code' => 'TEXT', 'category' => 'TEXT']);
+    learn_add_cols($pdo, 'challenges', ['category' => "TEXT DEFAULT 'Course'", 'creator_type' => "TEXT DEFAULT 'a'", 'status' => "TEXT DEFAULT 'live'", 'reviewed_by' => 'INTEGER', 'student_by' => 'INTEGER']);
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_badge_code ON badges(student_id, code) WHERE code IS NOT NULL");
+    $pdo->exec("UPDATE badges SET category='grade' WHERE category IS NULL AND kind='grade'; UPDATE badges SET category='challenge' WHERE category IS NULL AND kind='challenge'");
     learn_add_cols($pdo, 'students', ['instagram' => 'TEXT', 'facebook' => 'TEXT', 'x_handle' => 'TEXT', 'self_deactivated' => 'INTEGER DEFAULT 0', 'deactivated_at' => 'TEXT',
         'totp_secret' => 'TEXT', 'totp_enabled' => 'INTEGER DEFAULT 0', 'totp_last' => 'INTEGER DEFAULT 0', 'recovery_codes' => 'TEXT']);
     // one-time: give every grade already awarded its badge
@@ -223,13 +228,13 @@ function badge_sync_submission(int $subId, ?PDO $pdo = null): void {
     if ($r['status'] !== 'Graded' || $r['score'] === null || $r['score'] === '') return;
     $pct = round(100 * (float)$r['score'] / max(0.0001, (float)$r['max_score']), 1);
     $b = badge_for_pct($pct); if (!$b) return;
-    $pdo->prepare("INSERT OR IGNORE INTO badges(student_id,enrollment_id,kind,name,emoji,pct,submission_id,cohort,note,awarded_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
+    $pdo->prepare("INSERT OR IGNORE INTO badges(student_id,enrollment_id,kind,name,emoji,pct,submission_id,cohort,note,awarded_at,category) VALUES(?,?,?,?,?,?,?,?,?,?,'grade')")
         ->execute([$r['student_id'], $r['enrollment_id'], 'grade', $b[1], $b[2], $pct, $subId, (string)$r['cohort'], $r['title'], now()]);
 }
 function badge_award_challenge(int $challengeId, int $studentId, ?int $enId, ?int $by, string $note = ''): bool {
     $c = q1("SELECT * FROM challenges WHERE id=?", [$challengeId]); if (!$c) return false;
     $cohort = (string)($enId ? qv("SELECT cohort FROM enrollments WHERE id=?", [$enId]) : qv("SELECT cohort FROM enrollments WHERE student_id=? ORDER BY id DESC LIMIT 1", [$studentId]));
-    $st = db()->prepare("INSERT OR IGNORE INTO badges(student_id,enrollment_id,kind,name,emoji,challenge_id,cohort,note,awarded_by,awarded_at) VALUES(?,?,?,?,?,?,?,?,?,?)");
+    $st = db()->prepare("INSERT OR IGNORE INTO badges(student_id,enrollment_id,kind,name,emoji,challenge_id,cohort,note,awarded_by,awarded_at,category) VALUES(?,?,?,?,?,?,?,?,?,?,'challenge')");
     $st->execute([$studentId, $enId, 'challenge', $c['badge_name'] ?: $c['title'], $c['badge_emoji'] ?: '🎯', $challengeId, $cohort, $note !== '' ? $note : $c['title'], $by, now()]);
     return $st->rowCount() > 0;
 }
@@ -240,13 +245,15 @@ function student_challenges(int $sid): array {
     return q("SELECT ch.*, c.title ctitle, (SELECT status FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_status,
               (SELECT reviewer_note FROM challenge_entries x WHERE x.challenge_id=ch.id AND x.student_id=?) entry_note
               FROM challenges ch LEFT JOIN courses c ON c.id=ch.course_id
-              WHERE ch.active=1 AND (ch.course_id IS NULL OR ch.course_id IN (SELECT course_id FROM enrollments WHERE student_id=? AND status IN ('Active','Completed')))
-              ORDER BY ch.id DESC", [$sid, $sid, $sid]);
+              WHERE ch.active=1 AND ch.status='live' AND (ch.course_id IS NULL OR ch.course_id IN (SELECT course_id FROM enrollments WHERE student_id=? AND status IN ('Active','Completed')))
+              AND (ch.student_by IS NULL OR ch.student_by<>?)
+              ORDER BY ch.id DESC", [$sid, $sid, $sid, $sid]);
 }
 function can_review_challenge(array $c): bool {
     $u = admin_user(); if (!$u) return false;
     if ($u['role'] === 'super_admin' || (int)$c['created_by'] === (int)$u['id']) return true;
-    return $u['role'] === 'tutor' && $c['course_id'] && in_array((int)$c['course_id'], my_course_ids(), true);
+    if ($u['role'] !== 'tutor') return false;
+    return !$c['course_id'] || in_array((int)$c['course_id'], my_course_ids(), true);   // general challenges: any tutor; course challenges: that course's tutors
 }
 
 /* ------------------------------------------------------------------ community activity and cohorts */
@@ -269,7 +276,7 @@ function cohort_activity(string $cohort): array {
 function cohort_badge_board(string $cohort): array {
     $ids = array_map('intval', array_column(q("SELECT DISTINCT e.student_id FROM enrollments e WHERE e.cohort=? AND e.status IN ('Active','Completed')", [$cohort]), 'student_id'));
     $rows = [];
-    foreach ($ids as $id) $rows[] = ['student_id' => $id, 'name' => (string)qv("SELECT name FROM students WHERE id=?", [$id]), 'badges' => student_badge_count($id), 'grade' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='grade'", [$id]), 'challenge' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='challenge'", [$id])];
+    foreach ($ids as $id) $rows[] = ['student_id' => $id, 'name' => (string)qv("SELECT name FROM students WHERE id=?", [$id]), 'badges' => student_badge_count($id), 'grade' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='grade'", [$id]), 'activity' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='activity'", [$id]), 'challenge' => (int)qv("SELECT COUNT(*) FROM badges WHERE student_id=? AND kind='challenge'", [$id])];
     usort($rows, fn($a, $b) => [$b['badges'], $a['name']] <=> [$a['badges'], $b['name']]);
     return $rows;
 }
@@ -366,3 +373,135 @@ function security_panel_html(string $table, array $row, string $v, ?array $codes
         . '<button class="' . $bd . '" name="action" value="deactivate">Deactivate my account</button></form></div>';
     return $o;
 }
+
+/* ------------------------------------------------------------------ the badge catalogue (one uniform system) */
+const BADGE_CATS = ['grade' => ['Grades', '#F77F00', 'Earned for the score on every graded assignment or assessment'], 'course' => ['Course activities', '#2B9348', 'Earned for how you work through your course'],
+                    'community' => ['Community', '#7B2CBF', 'Earned for taking part in the Empre community'], 'challenge' => ['Challenges', '#C2185B', 'Earned by completing challenges, academic or everyday life']];
+const BADGE_CATALOG = [   // code => [category, name, emoji, how it is earned, tier]
+    'course_first_step'  => ['course', 'First Step',          '👣', 'Submit your first assignment or assessment', 1],
+    'course_punctual'    => ['course', 'Punctual',            '⏰', 'Submit 3 pieces of work on or before their due dates', 2],
+    'course_hard_worker' => ['course', 'Hard Worker',         '💼', 'Submit 5 pieces of work', 2],
+    'course_task_master' => ['course', 'Task Master',         '🧰', 'Submit 10 pieces of work', 3],
+    'course_honour_roll' => ['course', 'Honour Roll',         '📜', 'Average 80% or more across at least 3 graded works', 3],
+    'course_capstone'    => ['course', 'Capstone Builder',    '🏗️', 'Submit your capstone project', 3],
+    'course_graduate'    => ['course', 'Graduate',            '🎓', 'Earn your course certificate', 4],
+    'comm_first_post'    => ['community', 'First Hello',          '👋', 'Make your first post in the community', 1],
+    'comm_starter'       => ['community', 'Conversation Starter', '🗣️', 'Make 5 posts', 2],
+    'comm_helper'        => ['community', 'Helpful Replier',      '🤝', 'Write 10 replies or comments', 2],
+    'comm_reactor'       => ['community', 'Cheerleader',          '📣', 'Give 25 reactions', 2],
+    'comm_star'          => ['community', 'Community Star',       '🌟', 'Reach 50 community activity points', 3],
+    'comm_legend'        => ['community', 'Community Legend',     '👑', 'Reach 150 community activity points', 4],
+];
+const CHALLENGE_CATEGORIES = ['Course', 'Wellness & Health', 'Love & Relationships', 'Career & Money', 'Faith & Purpose', 'Creativity & Fun', 'Kindness & Community', 'Personal Growth', 'Other'];
+const MFA_GRACE_DAYS = 5;
+
+/** Awards every activity badge the student has now earned. Safe to call as often as you like. */
+function badge_check_student(int $sid): int {
+    $have = array_column(q("SELECT code FROM badges WHERE student_id=? AND code IS NOT NULL", [$sid]), 'code', 'code'); $new = [];
+    $subs = (int)qv("SELECT COUNT(*) FROM submissions x JOIN enrollments e ON e.id=x.enrollment_id WHERE e.student_id=? AND x.submitted_at IS NOT NULL", [$sid]);
+    $punct = (int)qv("SELECT COUNT(*) FROM submissions x JOIN enrollments e ON e.id=x.enrollment_id JOIN work_items w ON w.id=x.work_item_id WHERE e.student_id=? AND x.submitted_at IS NOT NULL AND w.due_date IS NOT NULL AND w.due_date<>'' AND date(x.submitted_at)<=date(w.due_date)", [$sid]);
+    $gr = q("SELECT x.score, w.max_score FROM submissions x JOIN enrollments e ON e.id=x.enrollment_id JOIN work_items w ON w.id=x.work_item_id WHERE e.student_id=? AND x.status='Graded' AND x.score IS NOT NULL", [$sid]);
+    $avg = $gr ? array_sum(array_map(fn($r) => 100 * (float)$r['score'] / max(0.0001, (float)$r['max_score']), $gr)) / count($gr) : 0;
+    $cap = (int)qv("SELECT COUNT(*) FROM submissions x JOIN enrollments e ON e.id=x.enrollment_id JOIN work_items w ON w.id=x.work_item_id WHERE e.student_id=? AND w.kind='capstone' AND x.submitted_at IS NOT NULL", [$sid]);
+    $grad = (int)qv("SELECT COUNT(*) FROM enrollments WHERE student_id=? AND cert_no IS NOT NULL", [$sid]);
+    $cm = community_points($sid);
+    $earned = ['course_first_step' => $subs >= 1, 'course_punctual' => $punct >= 3, 'course_hard_worker' => $subs >= 5, 'course_task_master' => $subs >= 10, 'course_honour_roll' => count($gr) >= 3 && $avg >= 80, 'course_capstone' => $cap >= 1, 'course_graduate' => $grad >= 1,
+               'comm_first_post' => $cm['posts'] >= 1, 'comm_starter' => $cm['posts'] >= 5, 'comm_helper' => $cm['replies'] >= 10, 'comm_reactor' => $cm['reactions'] >= 25, 'comm_star' => $cm['points'] >= 50, 'comm_legend' => $cm['points'] >= 150];
+    $cohort = student_cohort($sid); $n = 0;
+    foreach ($earned as $code => $yes) {
+        if (!$yes || isset($have[$code])) continue; $c = BADGE_CATALOG[$code];
+        $st = db()->prepare("INSERT OR IGNORE INTO badges(student_id,kind,name,emoji,code,category,cohort,note,awarded_at) VALUES(?,'activity',?,?,?,?,?,?,?)"); $st->execute([$sid, $c[1], $c[2], $code, $c[0], $cohort, $c[3], now()]); $n += $st->rowCount();
+    }
+    return $n;
+}
+function badge_rarity(int $holders, int $students): array {   // [label, css class]
+    $share = $students > 0 ? 100 * $holders / $students : 0;
+    return $holders === 0 ? ['Unclaimed', 'r-none'] : ($share >= 40 ? ['Common', 'r-common'] : ($share >= 10 ? ['Rare', 'r-rare'] : ['Epic', 'r-epic']));
+}
+function badge_holders(string $key, string $val): int {
+    $col = ['name' => 'name', 'code' => 'code', 'challenge' => 'challenge_id'][$key]; return (int)qv("SELECT COUNT(DISTINCT student_id) FROM badges WHERE $col=?", [$val]);
+}
+function badge_colour(array $b): string {   // every badge has one colour: category colour, or a unique one for each challenge
+    $cat = $b['category'] ?? ($b['kind'] === 'activity' ? 'course' : $b['kind']);
+    if ($cat === 'challenge' && !empty($b['challenge_id'])) return 'hsl(' . (((int)$b['challenge_id'] * 47) % 360) . ' 62% 42%)';
+    return BADGE_CATS[$cat][1] ?? '#F77F00';
+}
+/** One uniform medal. $b needs name, emoji, category|kind; $earned=false shows it locked. */
+function medal_html(array $b, bool $earned = true, string $sub = '', string $rarity = ''): string {
+    $col = badge_colour($b); $cat = $b['category'] ?? ($b['kind'] === 'activity' ? 'course' : $b['kind']);
+    return '<div class="medal' . ($earned ? '' : ' locked') . '" style="--mc:' . e($col) . '" title="' . e(BADGE_CATS[$cat][0] ?? '') . '"><span class="medal-disc"><span class="medal-e">' . e((string)$b['emoji']) . '</span></span><b>' . e((string)$b['name']) . '</b>'
+        . ($sub !== '' ? '<small>' . e($sub) . '</small>' : '') . ($rarity !== '' ? '<small class="rar ' . e($rarity) . '">' . e(['r-none' => 'Unclaimed', 'r-common' => 'Common', 'r-rare' => 'Rare', 'r-epic' => 'Epic'][$rarity] ?? '') . '</small>' : '') . ($earned ? '' : '<small class="lk">🔒 Locked</small>') . '</div>';
+}
+
+/* ------------------------------------------------------------------ forgotten passwords */
+function pw_reset_url(string $kind, string $token): string { return site_url(($kind === 'admins' ? 'admin/reset-password' : 'student-reset') . '?t=' . $token); }
+/** Creates a one-hour reset link and emails it. Always returns quietly so the page never reveals whether an email is registered. */
+function pw_reset_request(string $table, string $email, bool $loggedIn = false): void {
+    $table = mfa_table($table); $email = strtolower(trim($email));
+    $key = 'pwreset:' . $table . ':' . $email; if (!$loggedIn && (throttled($key, 3, 3600) || throttled('pwreset:ip:' . client_ip(), 10, 3600))) return;
+    throttle_hit($key); throttle_hit('pwreset:ip:' . client_ip());
+    $u = $table === 'admins' ? q1("SELECT id,name,email,status,active,self_deactivated FROM admins WHERE lower(email)=?", [$email]) : q1("SELECT id,name,email,status FROM students WHERE lower(email)=? AND password_hash IS NOT NULL ORDER BY id DESC LIMIT 1", [$email]);
+    if (!$u) return;
+    if ($table === 'admins' && ($u['status'] ?? 'active') !== 'active') return;   // pending or declined tutors have nothing to reset yet
+    $token = bin2hex(random_bytes(24));
+    run("UPDATE password_resets SET used_at=? WHERE kind=? AND user_id=? AND used_at IS NULL", [now(), $table, $u['id']]);
+    run("INSERT INTO password_resets(kind,user_id,token_hash,expires_at,created_at) VALUES(?,?,?,?,?)", [$table, $u['id'], hash('sha256', $token), date('Y-m-d H:i:s', time() + 3600), now()]);
+    $first = explode(' ', trim($u['name']))[0]; $url = pw_reset_url($table, $token);
+    $html = brand_mail_html('Reset your password', "Hello $first,\n\nWe received a request to reset the password for your Empre account. Use the button below to choose a new one. The link works once and expires in one hour.\n\nIf you did not ask for this, you can ignore this email. Your password will not change.", 'Choose a new password', $url, 'info', 'Password reset', '', 'You are receiving this because a password reset was requested for your Empre account.');
+    $ok = brand_send_html($u['email'], 'Reset your Empre password', $html, "Reset your password (valid for one hour): $url");
+    log_mail($u['email'], 'Reset your Empre password', 'reset', $ok ? 'sent' : 'failed', $html, 'Password reset link');
+}
+function pw_reset_find(string $table, string $token): ?array {
+    if (!preg_match('/^[a-f0-9]{48}$/', $token)) return null;
+    $r = q1("SELECT * FROM password_resets WHERE kind=? AND token_hash=? AND used_at IS NULL AND expires_at>?", [mfa_table($table), hash('sha256', $token), now()]);
+    return $r ?: null;
+}
+function pw_reset_apply(array $r, string $new): void {
+    $t = mfa_table($r['kind']); run("UPDATE $t SET password_hash=? WHERE id=?", [password_hash($new, PASSWORD_DEFAULT), $r['user_id']]);
+    run("UPDATE password_resets SET used_at=? WHERE kind=? AND user_id=?", [now(), $r['kind'], $r['user_id']]);
+    log_act($t === 'admins' ? 'staff' : 'student', (int)$r['user_id'], 'Password reset using an emailed link');
+}
+
+/* ------------------------------------------------------------------ MFA must be switched on within 5 days (tutors) */
+function mfa_deadline(array $u): ?int {   // timestamp, or null when it does not apply / is already on
+    if (($u['role'] ?? '') !== 'tutor' || (int)($u['totp_enabled'] ?? 0) === 1) return null;
+    $start = (string)(($u['first_login_at'] ?? '') ?: ''); if ($start === '') return time() + MFA_GRACE_DAYS * 86400;   // clock starts at the first sign-in
+    return strtotime($start) + MFA_GRACE_DAYS * 86400;
+}
+function mfa_days_left(array $u): ?int { $d = mfa_deadline($u); return $d === null ? null : max(0, (int)ceil(($d - time()) / 86400)); }
+/** Called on every admin page: after the grace period a tutor must set up MFA before doing anything else. */
+function mfa_enforce(): void {
+    $u = admin_user(); if (!$u) return; $full = q1("SELECT role,totp_enabled,first_login_at FROM admins WHERE id=?", [$u['id']]);
+    $d = mfa_deadline($full ?: []); if ($d === null || time() < $d) return;
+    $me = basename((string)($_SERVER['SCRIPT_NAME'] ?? '')); if (in_array($me, ['my-security.php', 'logout.php', 'login.php', 'profile-file.php'], true)) return;
+    flash('Two-step sign-in (MFA) is now required. Please set it up to continue.', 'err'); redirect('my-security.php#mfa');
+}
+
+/** What a visitor sees at /admin: two clear doors. */
+function admin_gateway_page(): void {
+    ?><!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Empre Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="../assets/css/admin.css">
+<style>.gw{max-width:760px;margin:0 auto;padding:40px 18px}.gw-top{text-align:center;margin-bottom:22px}.gw-top img{width:54px}.gw-top h1{margin:10px 0 4px}.gw-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:640px){.gw-grid{grid-template-columns:1fr}}
+.gw-card{background:#fff;border:1px solid #e8e4df;border-radius:16px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:10px}.gw-card .ic{font-size:38px}.gw-card h2{margin:0;font-size:20px}.gw-card p{margin:0;color:#6b6767;font-size:14px;flex:1}.gw-card .btn{display:block;padding:12px 16px;box-sizing:border-box;text-align:center}.gw-mfa{margin-top:18px;background:#fff7ea;border:1px solid #f5d9a8;border-radius:12px;padding:14px 16px;font-size:14px;color:#373434}</style></head><body style="background:#faf8f5">
+<div class="gw"><div class="gw-top"><img src="../assets/img/logo-icon.png" alt=""><h1>Empre Admin</h1><p class="muted" style="margin:0">Choose how you would like to continue</p></div>
+<div class="gw-grid">
+<div class="gw-card"><div class="ic">🔑</div><h2>Existing staff</h2><p>Sign in to your Empre dashboard. Approved tutors sign in here too.</p><a class="btn" href="login.php">Log in</a></div>
+<div class="gw-card"><div class="ic">🎓</div><h2>Become a tutor</h2><p>New here? Sign up, choose the courses you would like to teach, and we will approve your account.</p><a class="btn ghost" href="../tutor-signup.php">Sign up as a tutor</a></div></div>
+<div class="gw-mfa">🔐 <b>MFA is important.</b> Two-step sign-in keeps your account and your students' data safe. Staff and tutors can switch it on in <b>Account security</b>. If you skip it, it becomes <b>required <?= MFA_GRACE_DAYS ?> days after your first sign-in</b>.</div></div></body></html><?php
+}
+/** A reminder strip on every admin page for tutors who have not switched MFA on yet. */
+function mfa_banner_html(): string {
+    $u = admin_user(); if (!$u) return ''; $f = q1("SELECT role,totp_enabled,first_login_at FROM admins WHERE id=?", [$u['id']]);
+    $left = mfa_days_left($f ?: []); if ($left === null) return '';
+    $msg = $left <= 0 ? 'Two-step sign-in (MFA) is now required.' : "Switch on two-step sign-in (MFA). It will be required in <b>$left day" . ($left === 1 ? '' : 's') . '</b>.';
+    return '<div class="flash err" style="margin:0 0 14px">🔐 ' . $msg . ' <a href="my-security.php#mfa"><b>Set it up now</b></a></div>';
+}
+
+/** Every badge name is unique: not used by another challenge, a grade badge or a catalogue badge. */
+function badge_name_taken(string $name, int $exceptChallenge = 0): bool {
+    $n = mb_strtolower(trim($name)); if ($n === '') return false;
+    foreach (BADGE_BANDS as $b) if (mb_strtolower($b[0]) === $n) return true;
+    foreach (BADGE_CATALOG as $b) if (mb_strtolower($b[1]) === $n) return true;
+    return (bool)qv("SELECT 1 FROM challenges WHERE id<>? AND lower(COALESCE(NULLIF(badge_name,''),title))=?", [$exceptChallenge, $n]);
+}
+function challenge_cat(string $c): string { return in_array($c, CHALLENGE_CATEGORIES, true) ? $c : 'Other'; }

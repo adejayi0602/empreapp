@@ -1,5 +1,7 @@
 <?php
-require __DIR__ . '/../lib/admin_ui.php'; require_admin();
+require __DIR__ . '/../lib/admin_ui.php';
+if (qv("SELECT COUNT(*) FROM admins") && !admin_user()) { admin_gateway_page(); exit; }   // /admin for visitors: choose staff sign-in or tutor sign-up
+require_admin();
 if (!can('dashboard')) redirect(home_page());     // e.g. Intake Officers land on "Add student"
 $me = admin_user();
 $c = fn($sql, $p = []) => (int)qv($sql, $p);

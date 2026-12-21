@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->commit();
             log_act('staff', (int)$id, 'Tutor application received');
             tutor_notify_new((int)$id);
-            send_mail($v['email'], 'We received your Empre tutor application', "Hello {$v['name']},\n\nThank you for applying to teach at Empre Technologies Academy. Your account is waiting for approval. You will receive an email as soon as it is approved, and you can sign in after that.\n\nThe Empre team");
+            send_mail($v['email'], 'We received your Empre tutor application', "Hello {$v['name']},\n\nThank you for applying to teach at Empre Technologies Academy. Your account is waiting for approval. You will receive an email as soon as it is approved, and you can sign in after that.\n\nPlease note: two-step sign-in (MFA) is important for tutor accounts. You will be asked to switch it on, and it becomes required " . MFA_GRACE_DAYS . " days after your first sign-in.\n\nThe Empre team");
             $done = true;
         } catch (Throwable $ex) {
             if (db()->inTransaction()) db()->rollBack();
@@ -49,6 +49,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
   <p><a class="btn btn-primary" href="index.php">Back to the website</a></p>
 <?php else: ?>
   <h3>Tutor sign-up</h3><p>Create your tutor account and choose the course or courses you want to teach. After you sign up, our team reviews and approves your account. Once approved, you can sign in, complete your profile and start teaching.</p>
+  <div class="alert ok" style="margin:0 0 14px">🔐 <b>Two-step sign-in (MFA) matters.</b> It protects your students' data and your account. After you first sign in, you have <?= MFA_GRACE_DAYS ?> days to switch it on under <b>Account security</b>. After that, MFA is required before you can continue.</div>
   <?php if (isset($errors['form'])): ?><div class="alert fail"><?= e($errors['form']) ?></div><?php endif; ?>
   <form method="post" action="tutor-signup.php" novalidate><?= csrf_field() ?>
     <div style="position:absolute;left:-9999px" aria-hidden="true"><label>Leave this empty<input name="hp_extra_notes" tabindex="-1" autocomplete="off"></label></div>

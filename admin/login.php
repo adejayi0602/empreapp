@@ -8,7 +8,7 @@ function admin_finish_login(int $id): never {
     $u = q1("SELECT * FROM admins WHERE id=?", [$id]);
     unset($_SESSION['pre']); session_regenerate_id(true);
     $_SESSION['admin'] = ['id' => $u['id'], 'name' => $u['name'], 'email' => $u['email']];
-    run("UPDATE admins SET last_login=? WHERE id=?", [now(), $u['id']]);
+    run("UPDATE admins SET last_login=?, first_login_at=COALESCE(first_login_at, ?) WHERE id=?", [now(), now(), $u['id']]);
     unset($_SESSION['fails']); redirect('index.php');   // index.php forwards each role to its own landing page
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -54,5 +54,6 @@ $state = login_state('admins');
 <div class="f"><label>Email</label><input type="email" name="email" required autofocus></div>
 <div class="f"><label>Password</label><input type="password" name="password" required></div>
 <button class="btn" style="width:100%">Sign in</button>
-<p class="muted small" style="text-align:center;margin-top:14px">Want to teach with us? <a href="../tutor-signup.php">Become a tutor</a></p>
+<p class="muted small" style="text-align:center;margin-top:12px"><a href="forgot-password.php">Forgot password?</a></p>
+<p class="muted small" style="text-align:center;margin-top:14px">Want to teach with us? <a href="../tutor-signup.php">Sign up to become a tutor</a> · <a href="./">Back</a></p>
 <?php endif; ?></form></div></body></html>

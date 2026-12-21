@@ -59,6 +59,7 @@ function home_page(): string {
 function require_admin(): void {
     if (!qv("SELECT COUNT(*) FROM admins")) redirect('setup.php');
     if (!admin_user()) { flash('Please sign in.', 'err'); redirect('login.php'); }
+    mfa_enforce();
 }
 function deny(): never {
     http_response_code(403);
@@ -109,7 +110,8 @@ function admin_head(string $title, string $active = ''): void {
         $nav['teachstudents'] = ['teach-students.php', $own ? 'My students' : 'All students', 0];
         $nav['teachsched'] = ['teach-schedule.php', 'Class schedule', 0];
         $nav['announce'] = ['announcements.php', '📣 Announcements', 0];
-        if (in_array(teach_level(), ['all', 'own'], true)) $nav['challenges'] = ['challenges.php', '🎯 Challenges & badges', (int)qv("SELECT COUNT(*) FROM challenge_entries WHERE status='Submitted'")];
+        if (in_array(teach_level(), ['all', 'own'], true)) $nav['challenges'] = ['challenges.php', '🎯 Challenges & badges', (int)qv("SELECT COUNT(*) FROM challenge_entries WHERE status='Submitted'") + (int)qv("SELECT COUNT(*) FROM challenges WHERE status='pending'")];
+        if (teach_level() !== '') $nav['badges'] = ['badges.php', '🏅 Badge catalogue', 0];
         $nav['cm'] = ['../community.php', '💬 Community', 0];
         if (in_array(admin_user()['role'] ?? '', ['super_admin', 'moderator'], true)) $nav['cmmanage'] = ['community.php', 'Community & channels', 0];
         if (is_super()) {
@@ -146,7 +148,7 @@ function admin_head(string $title, string $active = ''): void {
          ($u ? '<small><b style="color:#fff">' . e($u['name']) . '</b><br>' . e(($u['title'] ? $u['title'] . ' · ' : '') . role_label($u['role'])) . '</small>' : '') . '</div></aside>
 <div class="main"><header class="top"><button class="burger" onclick="document.getElementById(\'side\').classList.toggle(\'open\')" aria-label="Menu">☰</button><h1>' . e($title) . '</h1></header><div class="content">';
     foreach ($_SESSION['flash'] ?? [] as [$type, $msg]) echo '<div class="flash ' . e($type) . '">' . e($msg) . '</div>';
-    unset($_SESSION['flash']);
+    unset($_SESSION['flash']); echo mfa_banner_html();
 }
 function admin_foot(): void { echo '</div></div></div><script>document.querySelectorAll("form[data-confirm]").forEach(function(f){f.addEventListener("submit",function(e){if(!confirm(f.dataset.confirm))e.preventDefault()})});</script></body></html>'; }
 

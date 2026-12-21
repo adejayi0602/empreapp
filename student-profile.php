@@ -40,6 +40,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ((int)qv("SELECT COUNT(*) FROM student_history WHERE student_id=?", [$id]) >= 20) $errors['hist'] = 'You can keep up to 20 entries.';
         else { run("INSERT INTO student_history(student_id,kind,title,org,from_year,to_year,note) VALUES(?,?,?,?,?,?,?)", [$id, $k, $t, $o, line(post('from_year', 4)), line(post('to_year', 7)), line(post('note', 200))]); flash('Entry added.'); redirect('student-profile.php?tab=history'); }
     } elseif ($a === 'del_hist') { run("DELETE FROM student_history WHERE id=? AND student_id=?", [(int)post('hid'), $id]); flash('Entry removed.'); redirect('student-profile.php?tab=history');
+    } elseif ($a === 'suggest') {
+        $tab = 'achievements'; $t = line(post('title', 120)); $br = trim(post('brief', 1500)); $bn = line(post('badge_name', 60)); $em = line(post('badge_emoji', 8)) ?: '🎯'; $cat = challenge_cat(post('category', 40));
+        if (mb_strlen($t) < 3 || mb_strlen($br) < 10) $errors['suggest'] = 'Give your challenge a title and explain what people must do.';
+        elseif ($bn === '') $errors['suggest'] = 'Give your badge a name.';
+        elseif (badge_name_taken($bn)) $errors['suggest'] = 'That badge name is already taken. Every challenge has its own unique badge, so choose a different name.';
+        elseif ((int)qv("SELECT COUNT(*) FROM challenges WHERE student_by=? AND status='pending'", [$id]) >= 3) $errors['suggest'] = 'You already have 3 ideas waiting for approval. Please wait for them to be reviewed.';
+        else {
+            run("INSERT INTO challenges(title,brief,course_id,created_by,student_by,badge_name,badge_emoji,active,created_at,category,status) VALUES(?,?,NULL,NULL,?,?,?,1,?,?, 'pending')", [$t, $br, $id, $bn, $em, now(), $cat]);
+            foreach (q("SELECT email FROM admins WHERE role='super_admin' AND active=1 AND COALESCE(status,'active')='active'") as $sa) learn_mail($sa['email'], 'New student challenge idea: ' . $t, 'A student suggested a challenge', "{$s['name']} suggested a challenge: \"$t\" (badge: $bn).", 'Review it', 'admin/challenges.php', 'info', 'Challenge');
+            flash('Thank you! Your challenge was sent for approval.'); redirect('student-profile.php?tab=achievements');
+        }
+    } elseif ($a === 'pw_link') {
+        pw_reset_request('students', $s['email'], true); flash('Reset link sent. Check your email (it expires in one hour).'); redirect('student-profile.php?tab=security');
     } elseif ($a === 'challenge') {
         $tab = 'achievements'; $cid = (int)post('challenge_id'); $proof = trim(post('proof', 800)); $link = line(post('link', 300));
         $ch = null; foreach (student_challenges($id) as $c) if ((int)$c['id'] === $cid) $ch = $c;
@@ -118,26 +131,38 @@ foreach ($_SESSION['flash'] ?? [] as [$t, $m]) echo '<div class="alert ' . ($t =
 if (!$certs): ?><p class="muted">You have not earned a certificate yet. Pass every required assessment, assignment and your capstone to unlock it.</p><?php endif; ?>
 <?php foreach ($inprog as $c): $pr = learn_progress($c); ?><p class="small" style="margin:10px 0 0">In progress: <b><?= e($c['ctitle']) ?></b> · <?= (int)$pr['progress'] ?>% done</p><?php endforeach; ?></div>
 
-<?php elseif ($tab === 'achievements'): $badges = student_badges($id); $chal = student_challenges($id); $prizes = student_prizes($id); $coh = student_cohort($id);
-  $board = $coh !== '' ? cohort_badge_board($coh) : []; $rank = 0; foreach ($board as $i => $r) if ((int)$r['student_id'] === $id) $rank = $i + 1; ?>
+<?php elseif ($tab === 'achievements'): badge_check_student($id); $badges = student_badges($id); $chal = student_challenges($id); $prizes = student_prizes($id); $coh = student_cohort($id); $nStudents = max(1, (int)qv("SELECT COUNT(*) FROM students"));
+  $board = $coh !== '' ? cohort_badge_board($coh) : []; $rank = 0; foreach ($board as $i => $r) if ((int)$r['student_id'] === $id) $rank = $i + 1;
+  $byCode = []; $byGrade = []; foreach ($badges as $b) { if ($b['code']) $byCode[$b['code']] = $b; if ($b['kind'] === 'grade') $byGrade[$b['name']] = ($byGrade[$b['name']] ?? 0) + 1; }
+  $mine = q("SELECT * FROM challenges WHERE student_by=? ORDER BY id DESC", [$id]); ?>
 <div class="sd-grid"><div class="sd-card"><h2>My badges</h2><p style="font-size:34px;font-weight:800;margin:0"><?= count($badges) ?> <small style="font-size:15px;font-weight:600" class="muted">badge<?= count($badges) === 1 ? '' : 's' ?> earned</small></p>
   <?php if ($coh !== '' && $board): ?><p class="muted small" style="margin:6px 0 0">Cohort: <b><?= e($coh) ?></b> · Your rank: <b>#<?= $rank ?></b> of <?= count($board) ?> by number of badges. The student with the most badges at the end of the cohort wins a prize!</p><?php endif; ?></div>
  <div class="sd-card"><h2>Prizes</h2><?php foreach ($prizes as $p): ?><p style="margin:0 0 8px">🏆 <b><?= e($p['title']) ?></b><br><small class="muted"><?= e($p['cohort']) ?><?= $p['note'] ? ' · ' . e($p['note']) : '' ?></small></p><?php endforeach; if (!$prizes) echo '<p class="muted">No prizes yet. Earn badges and join the community to win one at the end of the cohort.</p>'; ?></div></div>
-<div class="sd-card"><h2>Badges I have earned</h2>
-<?php if ($badges): ?><div class="bd-grid"><?php foreach ($badges as $b): ?><div class="bd"><span class="bd-e"><?= e($b['emoji']) ?></span><b><?= e($b['name']) ?></b><small><?= $b['kind'] === 'grade' ? e(rtrim(rtrim(number_format((float)$b['pct'], 1), '0'), '.')) . '% · ' : '' ?><?= e((string)$b['note']) ?></small><small class="muted"><?= e(dt($b['awarded_at'])) ?></small></div><?php endforeach; ?></div>
-<?php else: ?><p class="muted">No badges yet. Submit your assignments and assessments and score at least 50% to earn your first one.</p><?php endif; ?></div>
-<div class="sd-card"><h2>Badge guide</h2><p class="muted small">Every graded assignment or assessment that scores 50% or more earns a badge for its grade.</p><div class="bd-guide"><?php foreach (array_reverse(BADGE_BANDS, true) as $min => $b): ?><span><span style="font-size:22px"><?= e($b[1]) ?></span> <b><?= e($b[0]) ?></b> <small class="muted"><?= $min === 100 ? '100%' : $min . '–' . ($min + 9) . '%' ?></small></span><?php endforeach; ?></div></div>
-<div class="sd-card" id="challenges"><h2>Challenges</h2><p class="muted small">Tutors set challenges. Complete one, send your proof, and earn a special badge when it is approved.</p><?= $err('challenge') ?>
-<?php foreach ($chal as $c): $closed = $c['due_date'] && $c['due_date'] < date('Y-m-d'); ?><div style="border-top:1px solid #eee;padding:14px 0"><b><?= e($c['badge_emoji']) ?> <?= e($c['title']) ?></b> <small class="muted">· <?= e($c['ctitle'] ?: 'All courses') ?><?= $c['due_date'] ? ' · due ' . e(dt($c['due_date'])) : '' ?></small>
+<?php foreach (BADGE_CATS as $ck => [$clab, $ccol, $cdesc]): ?>
+<div class="sd-card"><h2><?= e($clab) ?></h2><p class="muted small"><?= e($cdesc) ?>. <b>Locked</b> badges show what you can still earn.</p><div class="medals">
+<?php if ($ck === 'grade'): foreach (array_reverse(BADGE_BANDS, true) as $min => $bb): $n = $byGrade[$bb[0]] ?? 0; echo medal_html(['name' => $bb[0], 'emoji' => $bb[1], 'category' => 'grade', 'kind' => 'grade'], $n > 0, ($min === 100 ? 'Score 100%' : 'Score ' . $min . '–' . ($min + 9) . '%') . ($n > 1 ? ' · earned ×' . $n : ''), badge_rarity(badge_holders('name', $bb[0]), $nStudents)[1]); endforeach;
+elseif ($ck === 'challenge'): $cb = array_filter($badges, fn($b) => $b['kind'] === 'challenge'); foreach ($cb as $b) { echo medal_html($b, true, (string)$b['note'], badge_rarity(badge_holders('challenge', (string)$b['challenge_id']), $nStudents)[1]); } echo $cb ? '' : '<p class="muted" style="grid-column:1/-1">No challenge badges yet. Pick a challenge below. Every challenge has its own unique badge.</p>';
+else: foreach (BADGE_CATALOG as $code => $c): if ($c[0] !== $ck) continue; $got = $byCode[$code] ?? null; echo medal_html(['name' => $c[1], 'emoji' => $c[2], 'category' => $ck, 'kind' => 'activity'], (bool)$got, $c[3], badge_rarity(badge_holders('code', $code), $nStudents)[1]); endforeach; endif; ?>
+</div></div><?php endforeach; ?>
+<div class="sd-card" id="challenges"><h2>Challenges</h2><p class="muted small">Challenges can be about your course or about life: wellness, relationships, money, kindness and more. Complete one, send your proof, and earn its own unique badge when it is approved.</p><?= $err('challenge') ?>
+<?php foreach ($chal as $c): $closed = $c['due_date'] && $c['due_date'] < date('Y-m-d'); ?><div style="border-top:1px solid #eee;padding:14px 0"><b><?= e($c['badge_emoji']) ?> <?= e($c['title']) ?></b> <small class="muted">· <?= e($c['ctitle'] ?: ($c['category'] ?: 'General')) ?><?= $c['due_date'] ? ' · due ' . e(dt($c['due_date'])) : '' ?></small>
   <?php if ($c['brief']): ?><p style="margin:6px 0"><?= nl2br(e($c['brief'])) ?></p><?php endif; ?><p class="small" style="margin:4px 0">Badge: <b><?= e($c['badge_name'] ?: $c['title']) ?></b></p>
   <?php if ($c['entry_status'] === 'Approved'): ?><span class="sd-pill ok">✓ Completed. Badge earned</span>
-  <?php elseif ($c['entry_status'] === 'Submitted'): ?><span class="sd-pill warn">Waiting for your tutor to review</span>
-  <?php elseif ($closed): ?><span class="sd-pill warn">Closed</span>
+  <?php elseif ($c['entry_status'] === 'Submitted'): ?><span class="sd-pill warn">Waiting for review</span>
+  <?php elseif ($closed || !$c['active']): ?><span class="sd-pill warn">Closed</span>
   <?php else: ?><?php if ($c['entry_status'] === 'Rejected'): ?><div class="alert fail" style="margin:6px 0">Sent back: <?= e((string)$c['entry_note']) ?> You can send a new entry.</div><?php endif; ?>
   <form method="post" style="margin-top:8px"><?= csrf_field() ?><input type="hidden" name="action" value="challenge"><input type="hidden" name="challenge_id" value="<?= (int)$c['id'] ?>">
     <div class="field"><label>What did you do?</label><textarea name="proof" maxlength="800" style="min-height:70px" placeholder="Describe how you completed the challenge"></textarea></div>
     <div class="field"><label>Link to your work (optional)</label><input name="link" maxlength="300" placeholder="https://"></div><button class="btn btn-primary sm" type="submit">Submit my entry</button></form><?php endif; ?></div><?php endforeach;
-if (!$chal) echo '<p class="muted">No open challenges right now. Check back soon.</p>'; ?></div>
+if (!$chal) echo '<p class="muted">No open challenges right now. Check back soon, or suggest one below.</p>'; ?></div>
+<div class="sd-card" id="suggest"><h2>Suggest a challenge</h2><p class="muted small">Have an idea? Students, tutors and admins can all create challenges. Yours will go live for everyone after a tutor or admin approves it, and it gets its own unique badge.</p><?= $err('suggest') ?>
+<form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="suggest">
+  <div class="field"><label>Challenge title</label><input name="title" maxlength="120" required placeholder="e.g. Write a thank-you note to someone who helped you"></div>
+  <div class="field"><label>Topic</label><select name="category"><?php foreach (CHALLENGE_CATEGORIES as $k): if ($k === 'Course') continue; ?><option><?= e($k) ?></option><?php endforeach; ?></select></div>
+  <div class="field"><label>What must people do?</label><textarea name="brief" maxlength="1500" style="min-height:80px" required></textarea></div>
+  <div class="field"><label>Name of the badge</label><input name="badge_name" maxlength="60" required placeholder="e.g. Grateful Heart"></div><div class="field"><label>Badge emoji</label><input name="badge_emoji" maxlength="8" value="🎯"></div>
+  <button class="btn btn-primary sm" type="submit">Send for approval</button></form>
+<?php if ($mine): ?><h3 style="margin-top:18px">My suggestions</h3><?php foreach ($mine as $m): ?><p style="margin:6px 0"><?= e($m['badge_emoji']) ?> <b><?= e($m['title']) ?></b> <span class="sd-pill <?= $m['status'] === 'live' ? 'ok' : 'warn' ?>"><?= $m['status'] === 'live' ? 'Live' : ($m['status'] === 'pending' ? 'Waiting for approval' : 'Not approved') ?></span></p><?php endforeach; endif; ?></div>
 
 <?php elseif ($tab === 'community'): $me = community_points($id); $coh = student_cohort($id); $act = $coh !== '' ? cohort_activity($coh) : []; $mine = null; $rank = 0;
   foreach ($act as $i => $r) if ((int)$r['student_id'] === $id) { $mine = $r; $rank = $i + 1; } $prizes = array_filter(student_prizes($id), fn($p) => $p['category'] === 'community'); ?>
@@ -150,5 +175,7 @@ if (!$chal) echo '<p class="muted">No open challenges right now. Check back soon
  <div class="sd-card"><h2>Top of the cohort</h2><?php foreach (array_slice($act, 0, 3) as $i => $r): ?><p style="margin:0 0 8px"><?= ['🥇', '🥈', '🥉'][$i] ?> <b><?= e(explode(' ', $r['name'])[0]) ?></b> <small class="muted">· <?= e($r['pct']) ?>% · <?= (int)$r['points'] ?> points</small></p><?php endforeach; if (!$act) echo '<p class="muted">No activity yet. Be the first to post!</p>'; ?>
   <p class="muted small">At the end of the cohort, the student with the highest activity share wins a prize.</p><?php foreach ($prizes as $p): ?><p style="margin:8px 0 0">🏆 <b><?= e($p['title']) ?></b> <small class="muted">(<?= e($p['cohort']) ?>)</small></p><?php endforeach; ?></div></div>
 
-<?php elseif ($tab === 'security'): echo security_panel_html('students', $s, 'student', $codes, 8, $s['email']); endif; ?>
+<?php elseif ($tab === 'security'): echo security_panel_html('students', $s, 'student', $codes, 8, $s['email']); ?>
+<div class="sd-card"><h2>Forgot your current password?</h2><p class="muted small">We can email a link to <b><?= e($s['email']) ?></b> so you can choose a new password without typing the old one.</p><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="pw_link"><button class="btn btn-outline-dark sm" type="submit">Email me a reset link</button></form></div>
+<?php endif; ?>
 <?php echo '</div></section>'; include __DIR__ . '/inc/foot.php';

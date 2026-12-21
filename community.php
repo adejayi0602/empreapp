@@ -29,7 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (throttled('cm:' . $v['t'] . $v['id'], 20, 300)) { delete_upload($img); $fail('Easy there! You are posting very fast. Wait a minute and try again.'); }
         throttle_hit('cm:' . $v['t'] . $v['id']);
         run("INSERT INTO posts(channel_id,parent_id,who_type,who_id,body,image,image_name,created_at) VALUES(?,?,?,?,?,?,?,?)", [$ch['id'], $target['id'] ?? null, $v['t'], $v['id'], $body, $img, $imgName, now()]);
-        $npid = (int)db()->lastInsertId();
+        $npid = (int)db()->lastInsertId(); if ($v['t'] === 's') badge_check_student((int)$v['id']);
         if ($ajax) { http_response_code(204); exit; } redirect('community.php?ch=' . $ch['id'] . '#p' . ($target['id'] ?? $npid));
     }
     if (!$post) $fail('That message no longer exists.');
@@ -37,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         case 'react':
             $em = post('emoji', 12); if (!in_array($em, CM_EMOJIS, true)) $fail('Unknown reaction.');
             if (q1("SELECT 1 FROM reactions WHERE post_id=? AND who_type=? AND who_id=? AND emoji=?", [$pid, $v['t'], $v['id'], $em])) run("DELETE FROM reactions WHERE post_id=? AND who_type=? AND who_id=? AND emoji=?", [$pid, $v['t'], $v['id'], $em]);
-            else run("INSERT INTO reactions(post_id,who_type,who_id,emoji) VALUES(?,?,?,?)", [$pid, $v['t'], $v['id'], $em]); break;
+            else { run("INSERT INTO reactions(post_id,who_type,who_id,emoji) VALUES(?,?,?,?)", [$pid, $v['t'], $v['id'], $em]); if ($v['t'] === 's') badge_check_student((int)$v['id']); } break;
         case 'delete':
             if (!(($post['who_type'] === $v['t'] && (int)$post['who_id'] === $v['id']) || $canMod($ch))) $fail('You cannot delete this message.');
             delete_upload($post['image']); run("UPDATE posts SET deleted=1, body='', image=NULL, pinned=0 WHERE id=?", [$pid]); break;

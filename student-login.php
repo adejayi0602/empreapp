@@ -48,7 +48,7 @@ include __DIR__ . '/inc/head.php';
     <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
     <button class="btn btn-primary" style="width:100%;justify-content:center" type="submit">Sign in <?= svg_icon('arrow') ?></button>
   </form><?php endif; ?>
-  <?php if ($state === ''): ?><p class="help">Forgotten your password? Email <a href="mailto:<?= e(setting('company_email')) ?>"><?= e(setting('company_email')) ?></a> with your Student ID and we will reset it.</p>
+  <?php if ($state === ''): ?><p class="help" style="text-align:center"><a href="student-forgot.php"><b>Forgot password?</b></a></p>
   <p class="help">New here? <a href="training.php">Apply for a scholarship course</a></p><?php endif; ?>
 </div></div></section>
 <?php include __DIR__ . '/inc/foot.php'; ?>

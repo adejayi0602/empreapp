@@ -769,3 +769,14 @@ body.as-live .as-bar{top:0}
 .bd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}.bd{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;background:#fffaf4;border:1px solid #f0cfa8;border-radius:14px;padding:16px 10px}.bd-e{font-size:38px;line-height:1}.bd small{font-size:12px}
 .bd-guide{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}.bd-guide>span{display:flex;gap:8px;align-items:center}
 @media(max-width:600px){.pf-tabs a{padding:8px 11px;font-size:13.5px}}
+
+/* ---- uniform badges (medals) ---- */
+.medals{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px}
+.medal{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;padding:12px 8px;border-radius:14px;background:#fff;border:1px solid #eee}
+.medal-disc{width:68px;height:68px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 30% 25%,#fff 0,color-mix(in srgb,var(--mc) 18%,#fff) 60%);border:4px solid var(--mc);box-shadow:0 0 0 3px #fff,0 0 0 5px color-mix(in srgb,var(--mc) 45%,#fff),0 6px 14px rgba(0,0,0,.12)}
+.medal-e{font-size:30px;line-height:1}
+.medal b{font-size:13px;line-height:1.2}.medal small{font-size:11px;color:#6b6767;line-height:1.25}
+.medal.locked{background:#faf9f8}.medal.locked .medal-disc{border-color:#cfcac5;background:#efedeb;box-shadow:0 0 0 3px #fff,0 0 0 5px #e4e0dc;filter:grayscale(1)}.medal.locked .medal-e{opacity:.35}.medal.locked b{color:#8b8686}
+.medal .rar{font-weight:700;text-transform:uppercase;letter-spacing:.05em;font-size:9.5px;padding:1px 7px;border-radius:999px;background:#f1efed}
+.medal .rar.r-common{background:#e8f5e9;color:#2e7d32}.medal .rar.r-rare{background:#e3f2fd;color:#1565c0}.medal .rar.r-epic{background:#f3e5f5;color:#7b1fa2}.medal .rar.r-none{background:#f1efed;color:#8b8686}
+.medal .lk{color:#8b8686}

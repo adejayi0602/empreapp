@@ -11,13 +11,19 @@ usort($feed, fn($a, $b) => strcmp((string)$b[0], (string)$a[0])); $feed = array_
 $tile = fn($n, $l) => '<div><b style="font-size:26px;display:block">' . e((string)$n) . '</b><span class="muted small">' . e($l) . '</span></div>';
 $pct = fn($v) => $v === null ? '–' : $v . '%';
 partner_page_start($p, 'partner-dash.php');
+$todo = [];
+if (!$sig) $todo[] = ['Sign the Partner Agreement', 'Until you sign, your Fellowship link is <b>inactive</b>: people who use it are <b>not linked to you</b> and will not appear in your tracker, and your points and rank cannot grow.', 'partner-agreement.php', 'Sign now'];
+if (!(int)qv("SELECT COUNT(*) FROM partner_offerings WHERE partner_id=?", [(int)$p['id']])) $todo[] = ['Choose how you will support', 'You have not added an offering (fund the cohort, refer scholars or supply a study gadget). Offerings earn rank points.', 'partner-offerings.php', 'Add offering'];
+if (!empty($p['disengage_req'])) $todo[] = ['Disengagement request pending', 'Your request is awaiting Empre. Editing is locked until we respond.', '', ''];
 ?>
+<?php if ($todo): ?><div class="sd-card" style="border:2px solid #F77F00;background:#fff7ec"><h2 style="margin:0 0 6px;color:#b45f00">⚠ Important · action needed (<?= count($todo) ?>)</h2>
+<?php foreach ($todo as [$tt, $td, $tl, $tb]): ?><div style="padding:10px 0;border-top:1px solid #f3d9b5;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:240px"><b><?= e($tt) ?></b><div class="small"><?= $td ?></div></div><?php if ($tl): ?><a class="btn btn-primary" href="<?= e($tl) ?>"><?= e($tb) ?></a><?php endif; ?></div><?php endforeach; ?></div><?php endif; ?>
 <div class="sd-card hl"><h2><?= e($p['fellowship_name']) ?></h2>
   <p class="muted">People who register for the Empre scholarship through your link are counted as your scholars. Share it anywhere.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input id="flink" readonly value="<?= e($url) ?>" style="flex:1;min-width:240px;padding:12px;border:1px solid var(--line,#e7e1da);border-radius:10px;font-weight:600" onclick="this.select()">
     <button class="btn btn-primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('flink').value).then(function(){this.textContent='Copied ✓'}.bind(this))">Copy link</button>
     <a class="btn btn-outline-dark" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('Apply for the Empre Technologies Academy scholarship through ' . $p['fellowship_name'] . ': ' . $url) ?>">Share on WhatsApp</a></div>
-  <?php if (!$sig): ?><p class="sd-lock" style="margin-top:14px">You have not signed the Partner Agreement yet. <a href="partner-agreement.php"><b>Sign it now</b></a> so your Fellowship is covered by the agreement.</p><?php endif; ?></div>
+</div>
 <h2 style="margin:22px 0 10px">All cohorts together</h2>
 <div class="sd-card"><div class="sd-stats"><?= $tile($vis, 'Link visits (' . $visWeek . ' this week)') . $tile($t['registered'], 'Registered through you') . $tile($t['assessed'], 'Took the assessment') . $tile($t['selected'] + $t['enrolled'], 'Selected / enrolled') . $tile($t['enrolled'], 'Now learning') . $tile($pct($t['completion']), 'Assignments done') . $tile($t['avgGrade'] === null ? '–' : $t['avgGrade'] . '%', 'Average grade') ?></div>
   <p class="muted small" style="margin:0">Under the Partner Agreement (section 7), you see applicants’ names and application dates, and summary figures. Contact details are never shared.</p></div>

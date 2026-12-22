@@ -233,11 +233,11 @@ function partner_page_start(array $p, string $active): void {
 }
 function partner_page_end(): void { echo '</div></section>'; include __DIR__ . '/../inc/foot.php'; }
 
-/** The partner behind a Fellowship link, while the partner is approved. */
+/** The partner behind a Fellowship link, only while the partner is approved AND has signed the agreement. */
 function partner_for_link(string $slug): ?array {
     $slug = strtolower(preg_replace('/[^a-z0-9-]/', '', $slug)); if ($slug === '') return null;
     $p = q1("SELECT * FROM partners WHERE slug=? AND status='approved'", [$slug]);
-    return $p ?: null;
+    return ($p && partner_signed((int)$p['id'])) ? $p : null;
 }
 
 /* =====================================================================

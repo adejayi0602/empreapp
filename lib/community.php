@@ -19,6 +19,7 @@ function community_schema(PDO $pdo): void {
         id INTEGER PRIMARY KEY, title TEXT NOT NULL, body TEXT, audience TEXT DEFAULT 'all', course_id INTEGER, pinned INTEGER DEFAULT 0, author_id INTEGER, created_at TEXT);
     CREATE TABLE IF NOT EXISTS ann_reads(ann_id INTEGER NOT NULL, who_type TEXT NOT NULL, who_id INTEGER NOT NULL, PRIMARY KEY(ann_id, who_type, who_id));");
     learn_add_cols($pdo, 'students', ['community_muted' => 'INTEGER DEFAULT 0']);
+    learn_add_cols($pdo, 'announcements', ['ticker' => 'INTEGER DEFAULT 0', 't_paused' => 'INTEGER DEFAULT 0', 't_until' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM channels")->fetchColumn()) {
         $ins = $pdo->prepare("INSERT INTO channels(slug,name,emoji,description,kind,sort,created_at) VALUES(?,?,?,?,?,?,?)");
         foreach ([['announcements', 'Announcements', '📣', 'Official news from the Empre team. Read, react and stay in the loop.', 'announce', 1],
@@ -166,4 +167,38 @@ function cm_post_html(array $p, array $v, array $ch, bool $reply = false): strin
     if ($v['mod'] && $p['who_type'] === 's' && !$own) { $mu = (int)qv("SELECT community_muted FROM students WHERE id=?", [$p['who_id']]); $o .= $act('mute', $mu ? '🔊 Unmute' : '🔇 Mute', $mu ? '' : 'Stop this student from posting in the community?'); }
     if ($v['mod']) { $rc = (int)qv("SELECT COUNT(*) FROM post_reports WHERE post_id=?", [$p['id']]); if ($rc) $o .= '<span class="cm-flag">🚩 ' . $rc . ' report' . ($rc > 1 ? 's' : '') . '</span>'; }
     return $o . '</div></div></article>';
+}
+
+
+/* ---------------------------------------------------------------- scrolling ticker
+ * Placement codes everywhere: 0 = not in the ticker, 1 = website, 2 = partner portal, 3 = both. */
+const TICKER_WHERE = [0 => 'Only in the announcements section', 1 => 'Website only', 2 => 'Partner portal only', 3 => 'Website and partner portal'];
+const TICKER_AUTO = ['open' => 'Portal opening date', 'close' => 'Application closing date', 'late' => 'Late registration deadline', 'orient' => 'Scholarship start (orientation)', 'lecture' => 'Start of lectures'];
+function ticker_auto_where(string $k): int { $v = qv("SELECT v FROM settings WHERE k=?", ['tk_' . $k]); return ($v === false || $v === null || $v === '') ? 3 : max(0, min(3, (int)$v)); }
+/** The messages to scroll for 'site' or 'partner'. */
+function ticker_items(string $where): array {
+    $bit = $where === 'partner' ? 2 : 1; $out = []; $today = date('Y-m-d'); $fmt = fn($d) => dt($d, 'j F Y');
+    foreach (q("SELECT title FROM announcements WHERE ticker>0 AND t_paused=0 AND (t_until IS NULL OR t_until='' OR t_until>=?) AND (ticker & ?)>0 ORDER BY pinned DESC, id DESC LIMIT 6", [$today, $bit]) as $r) $out[] = '📣 ' . $r['title'];
+    $on = fn($k) => (ticker_auto_where($k) & $bit) > 0;
+    if (function_exists('sch')) {
+        $o = sch('open_date'); $c = sch('close_date'); $l = sch('late_close_date'); $dates = sch('dates_on') === '1';
+        if ($dates && $o && $today < $o && $on('open')) $out[] = '🎓 Scholarship portal opens ' . $fmt($o);
+        if ($dates && $c && $today >= $o && $today <= $c && $on('close')) $out[] = '⏳ Scholarship applications are open · closing ' . $fmt($c);
+        if ($dates && $l && $today > $c && $today <= $l && $on('late')) $out[] = '⏰ Late registration open until ' . $fmt($l);
+        if ($dates && $c && $today < $o && $on('close')) $out[] = '🔒 Applications close ' . $fmt($c);
+        $or = trim(sch('orientation')); if ($or !== '' && $on('orient')) $out[] = '🚀 Scholarship starts · orientation ' . $or;
+        $lec = sch('lecture_date'); if ($lec && $today <= $lec && $on('lecture')) $out[] = '📚 Lectures start ' . $fmt($lec);
+    }
+    return $out;
+}
+/** The strip itself. Safe to call anywhere: prints nothing when there is nothing to show. */
+function ticker_html(string $where): void {
+    $items = ticker_items($where); if (!$items) return;
+    $txt = implode('', array_map(fn($i) => '<span class="tk-i">' . e($i) . '</span>', $items)); $key = substr(md5(implode('|', $items) . date('Y-m-d')), 0, 8);
+    $secs = max(22, (int)(array_sum(array_map('mb_strlen', $items)) * 0.28));
+    echo '<style>.tk{background:#373434;color:#F77F00;position:relative;overflow:hidden;font-weight:700;font-size:14px;line-height:1;border-bottom:1px solid #4a4545}.tk-view{overflow:hidden;white-space:nowrap;padding:10px 46px 10px 0}.tk-track{display:inline-block;padding-left:100%;animation:tkmove ' . $secs . 's linear -' . round($secs * 0.12, 1) . 's infinite}.tk:hover .tk-track,.tk:focus-within .tk-track{animation-play-state:paused}.tk-i{display:inline-block;padding:0 22px}.tk-i+.tk-i:before{content:"•";color:#fff;margin-right:44px;margin-left:-22px;opacity:.6}'
+        . '.tk-x{position:absolute;right:0;top:0;bottom:0;width:42px;border:0;background:linear-gradient(90deg,transparent,#373434 40%);color:#fff;font-size:16px;cursor:pointer}@keyframes tkmove{from{transform:translateX(0)}to{transform:translateX(-100%)}}'
+        . '@media (prefers-reduced-motion:reduce){.tk-view{white-space:normal}.tk-track{animation:none;padding-left:16px}}</style>'
+        . '<div class="tk" id="tk" role="region" aria-label="News and key dates"><div class="tk-view"><div class="tk-track">' . $txt . '</div></div><button class="tk-x" type="button" aria-label="Hide this banner">✕</button></div>'
+        . '<script>(function(){var b=document.getElementById("tk"),k="tk_' . $key . '";try{if(localStorage.getItem(k)){b.style.display="none";return}}catch(e){}b.querySelector(".tk-x").onclick=function(){b.style.display="none";try{localStorage.setItem(k,"1")}catch(e){}}})();</script>';
 }

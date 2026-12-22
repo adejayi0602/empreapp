@@ -7,7 +7,7 @@ const SCH_SECTIONS = ['verbal' => 'Verbal', 'quantitative' => 'Quantitative', 'c
 const SCH_DEFAULTS = [
     'dates_on' => '1', 'open_date' => '2026-12-23', 'close_date' => '2027-01-22', 'late_close_date' => '2027-01-30',
     'cutoff' => '40', 'minutes' => '60', 'per_section' => '15', 'mix_beg' => '40', 'mix_int' => '33', 'mix_dif' => '27', 'shuffle' => '1', 'link_days' => '15', 'apply_cap' => '500',
-    'waitlist_url' => '', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
+    'waitlist_url' => '', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027', 'lecture_date' => '',
 ];
 function sch(string $k): string {
     $v = qv("SELECT v FROM settings WHERE k=?", ['sch_' . $k]);

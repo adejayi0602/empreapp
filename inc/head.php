@@ -14,6 +14,7 @@
   <div class="social"><a href="https://www.instagram.com/empre_technologies" aria-label="Instagram" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-instagram"/></svg></a><a href="https://www.linkedin.com/company/empre-technologies" aria-label="LinkedIn" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-linkedin"/></svg></a></div>
 </div></div>
 <div class="topbar" role="navigation" aria-label="Student access"><div class="container"><span class="tb-msg">🎓 <b>Empre Academy</b> <span class="tb-hide"><?= function_exists('sch_is_live') && sch_is_live() ? '· Learn tech skills on scholarship' : '· Learn in-demand tech skills' ?></span></span><span class="tb-links"><?php if (function_exists('student_user') && student_user()): ?><a href="student-dash.php">My dashboard</a><span class="tb-sep">|</span><a href="community.php">💬 Community</a><?php else: ?><a href="student-login.php">Student Sign In</a><span class="tb-sep">|</span><a href="training.php" class="tb-cta">Enrol for courses</a><?php endif; ?></span></div></div>
+<?php $__sn = basename((string)($_SERVER['SCRIPT_NAME'] ?? '')); if (function_exists('ticker_html') && !preg_match('/^(student-|community|admin)/', $__sn)) ticker_html(strpos($__sn, 'partner') === 0 ? 'partner' : 'site'); ?>
 <header class="header"><div class="container">
   <a class="logo" href="index.php" aria-label="Empre Technologies — home">
         <img src="assets/img/logo-icon.png" alt="" width="54" height="50">

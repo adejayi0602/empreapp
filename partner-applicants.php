@@ -10,10 +10,10 @@ $tabs = ['' => ['All', $cnt[0]], '1' => ['Registered', $cnt[1]], '2' => ['Assess
 $show = array_values(array_filter($apps, fn($r) => ($f === '' || (string)partner_stage($r)[0] === $f) && ($q === '' || stripos($r['name'], $q) !== false)));
 partner_page_start($p, 'partner-applicants.php');
 ?>
-<h2 class="p-h" style="margin-top:0">Your applicants</h2>
+<h2 class="p-h" style="margin-top:0">Your applicants <?= tip('Everyone who registered through your link. The status shows how far each person has got. Click a name to see the full journey with dates. You see names, dates and stages only, never contact details.') ?></h2>
 <?php if (true): ?>
 <div class="p-pills"><?php foreach ($tabs as $k => [$l, $n]): ?><a href="?stage=<?= $k ?>" class="<?= (string)$f === (string)$k ? 'on' : '' ?>"><?= e($l) ?> <i><?= $n ?></i></a><?php endforeach; ?></div>
 <form method="get" style="margin:12px 0"><input type="hidden" name="stage" value="<?= e($f) ?>"><input name="q" value="<?= e($q) ?>" placeholder="Search by name" style="padding:10px 12px;border:1px solid #e7e1da;border-radius:10px;font:inherit;min-width:240px"> <button class="btn btn-outline-dark">Search</button></form>
-<div class="sd-card"><?php if (!$show): ?><p class="muted" style="margin:0"><?= $apps ? 'No applicants match this filter.' : 'No one has applied through your link yet.' ?></p><?php endif; ?><?= partner_tracker_html($show) ?></div>
-<p class="muted small">Stages: <b>Registered</b> (signed up) → <b>Assessed</b> (took the assessment) → <b>Invited</b> (selected to enrol) → <b>Enrolled</b> (account created) → <b>Active</b> (application fee confirmed). Names, dates and stages only.</p><?php endif; ?>
+<?php if (!$show): ?><div class="sd-card"><p class="muted" style="margin:0"><?= $apps ? 'No applicants match this filter.' : 'No one has applied through your link yet.' ?></p></div><?php else: ?><?= partner_list_html($show) ?><?php endif; ?>
+<?php endif; ?>
 <?php partner_page_end();

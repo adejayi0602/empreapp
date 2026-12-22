@@ -50,7 +50,7 @@ if ($sig): ?>
   <div class="form-row"><div class="field"><label for="signer_name">Full name of signatory</label><input id="signer_name" name="signer_name" value="<?= e($v['signer_name']) ?>" required></div><div class="field"><label for="signer_title">Title / position</label><input id="signer_title" name="signer_title" value="<?= e($v['signer_title']) ?>"></div></div>
   <div class="field"><label>How do you want to sign?</label><div style="display:flex;gap:18px;flex-wrap:wrap"><label><input type="radio" name="sig_type" value="typed" style="width:auto" <?= $v['sig_type'] !== 'upload' ? 'checked' : '' ?>> Type my full name as my signature</label><label><input type="radio" name="sig_type" value="upload" style="width:auto" <?= $v['sig_type'] === 'upload' ? 'checked' : '' ?>> Upload my signature (PNG or JPG)</label></div></div>
   <div class="field" id="sigup" hidden><label for="sig_file">Signature image</label><input id="sig_file" name="sig_file" type="file" accept="image/png,image/jpeg"></div>
-  <p class="muted small">Date: <b><?= e(dt(now())) ?></b> (added automatically). By signing, you agree that this electronic signature has the same effect as a handwritten one.</p>
+  <p class="small">Date: <b><?= e(dt(now())) ?></b> <?= tip('The date is added automatically. By signing, you agree that this electronic signature has the same effect as a handwritten one.') ?></p>
   <button class="btn btn-primary">Sign the agreement</button></form>
 <script>(function(){var r=document.querySelectorAll('input[name=sig_type]'),u=document.getElementById('sigup');function s(){u.hidden=!document.querySelector('input[name=sig_type][value=upload]').checked}r.forEach(function(x){x.onchange=s});s()})();</script>
 <?php endif; endif; partner_page_end();

@@ -16,16 +16,14 @@ partner_page_start($p, 'partner-dash.php');
 ?>
 <?php if ($todo): ?><div class="p-imp"><h2>⚠ Important · action needed (<?= count($todo) ?>)</h2>
 <?php foreach ($todo as [$tt, $td, $tl, $tb]): ?><div class="p-imp-r"><div><b><?= e($tt) ?></b><div class="small"><?= $td ?></div></div><?php if ($tl): ?><a class="btn btn-primary" href="<?= e($tl) ?>"><?= e($tb) ?></a><?php endif; ?></div><?php endforeach; ?></div><?php endif; ?>
-<div class="sd-card hl"><h2 style="margin-top:0"><?= e($p['fellowship_name']) ?></h2>
-  <p class="muted">Anyone who registers for the Empre scholarship through your link is linked to your Partner ID. Share it anywhere.</p>
+<div class="sd-card hl"><h2 style="margin-top:0"><?= e($p['fellowship_name']) ?> <?= tip('Anyone who registers for the Empre scholarship through this link is linked to your Partner ID. Share it anywhere.') ?></h2>
   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><input id="flink" readonly value="<?= e($url) ?>" style="flex:1;min-width:240px;padding:12px;border:1px solid #e7e1da;border-radius:10px;font:inherit;background:#fff">
     <button class="btn btn-primary" type="button" onclick="navigator.clipboard.writeText(document.getElementById('flink').value).then(function(){this.textContent='Copied ✓'}.bind(this))">Copy link</button>
     <a class="btn btn-outline-dark" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('Apply for the Empre Technologies Academy scholarship through ' . $p['fellowship_name'] . ': ' . $url) ?>">Share on WhatsApp</a></div>
   <p class="muted small" style="margin:10px 0 0">Your Partner ID: <b><?= e($p['code']) ?></b></p></div>
 <h2 class="p-h">At a glance</h2>
 <?php if (true): ?><div class="p-tiles"><?= $tile($vis, 'Link visits · ' . $visWeek . ' this week', '👁') . $tile($c['reg'], 'Registered', '📝') . $tile($c['ass'], 'Assessed', '🧪') . $tile($c['inv'], 'Invited', '✉️') . $tile($c['enr'], 'Enrolled', '🎓') . $tile($c['act'], 'Active learners', '✅') ?></div>
-<h2 class="p-h">Latest applicants <a class="small" href="partner-applicants.php" style="font-weight:600;margin-left:8px">See all →</a></h2>
-<div class="sd-card"><?php if (!$apps): ?><p class="muted" style="margin:0">No one has applied through your link yet. As soon as someone does, you can follow every step here.</p><?php endif; ?><?= partner_tracker_html(array_slice($apps, 0, 3)) ?></div>
+<h2 class="p-h">Latest applicants <?= tip('Under the Partner Agreement (section 7) you see each applicant’s name, application date and stage. Contact details are never shared.') ?> <a class="small" href="partner-applicants.php" style="font-weight:600;margin-left:8px">See all →</a></h2>
+<?php if (!$apps): ?><div class="sd-card"><p class="muted" style="margin:0">No one has applied through your link yet.</p></div><?php endif; ?><?= partner_list_html(array_slice($apps, 0, 5)) ?>
 <?php endif; ?>
-<p class="muted small" style="margin-top:16px">Under the Partner Agreement (section 7) you see each applicant’s name, application date and stage. Contact details are never shared.</p>
 <?php partner_page_end();

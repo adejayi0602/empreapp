@@ -231,7 +231,7 @@ function partner_css(): string {
       . '.p-rank{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12.5px;font-weight:800;background:#fff;color:var(--rc,#6c6663);border:1.5px solid var(--rc,#6c6663)}'
       . '.p-cover{background:linear-gradient(135deg,#373434,#4a4545 60%,#F77F00);border-radius:22px;color:#fff;padding:30px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}.p-cover .sd-av{border:4px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}.p-cover h2{color:#fff;margin:0 0 6px;font-size:28px}.p-cover p{margin:4px 0;color:#f3efeb}.p-cover .p-rank{background:#fff}'
       . '.p-ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.p-step{border:2px solid var(--line,#e7e1da);border-radius:16px;padding:14px;text-align:center;background:#fff}.p-step.on{border-color:var(--rc);box-shadow:0 0 0 3px color-mix(in srgb,var(--rc) 20%,transparent)}.p-step.done{background:#faf8f5}.p-step b{display:block;font-size:20px}.p-step .e{font-size:30px}'
-      . '.p-app{padding:14px 0;border-bottom:1px solid #eee}.p-app:last-child{border:0}.p-app-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.p-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.p-st{text-align:center;font-size:12.5px;color:#8a8480}.p-st i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;margin:0 auto 4px;background:#efe9e2;font-style:normal;font-weight:700;color:#8a8480}.p-st.done i{background:#2B9348;color:#fff}.p-st.done{color:#2B9348;font-weight:600}.p-st.cur i{box-shadow:0 0 0 4px rgba(43,147,72,.2)}.p-pt{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.p-pt:last-child{border:0}@media(max-width:640px){.p-ladder{grid-template-columns:repeat(2,1fr)}}</style>';
+      . '.p-tbl{background:#fff;border:1px solid #e7e1da;border-radius:16px;overflow:auto}.p-tbl table{width:100%;border-collapse:collapse}.p-tbl th{text-align:left;font-size:13px;color:#7a7370;padding:12px 18px;border-bottom:1px solid #eee}.p-tbl td{padding:14px 18px;border-bottom:1px solid #f3eee8}.p-tbl tr:last-child td{border:0}.p-st-pill{display:inline-block;padding:4px 12px;border-radius:99px;font-size:13px;font-weight:700;background:#efe9e2;color:#5b5551}.p-st-pill.s3,.p-st-pill.s4{background:#fff0dd;color:#b45f00}.p-st-pill.s5{background:#e1f4e7;color:#1c7a3d}.p-tl{list-style:none;margin:0;padding:0}.p-tl li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #f3eee8}.p-tl li:last-child{border:0}.p-tl i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#efe9e2;color:#8a8480;font-style:normal;font-weight:700;font-size:13px}.p-tl li.done i{background:#2B9348;color:#fff}.p-tl li:not(.done){color:#8a8480}.p-tl .d{margin-left:auto;white-space:nowrap}.p-pt{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.p-pt:last-child{border:0}@media(max-width:640px){.p-ladder{grid-template-columns:repeat(2,1fr)}}</style>';
 }
 function partner_page_start(array $p, string $active): void {
     if ($p['status'] === 'approved' && !partner_viewas()) { $c = partner_rank_refresh((int)$p['id']); if ($c) $p = q1("SELECT * FROM partners WHERE id=?", [(int)$p['id']]) ?: $p; }
@@ -360,19 +360,38 @@ function partner_stage(array $a): array {
 
 /** Applicants attributed to a partner, with the facts needed to work out their stage. Names and dates only. */
 function partner_apps(int $pid): array {
-    return q("SELECT a.id, a.name, a.status, a.score, a.student_id, a.applied_at, COALESCE(a.updated_at, a.applied_at) upd, s.activated_at FROM sch_applicants a LEFT JOIN students s ON s.id=a.student_id WHERE a.partner_id=? AND " . PARTNER_LIVE . " ORDER BY a.id DESC LIMIT 500", [$pid]);
+    return q("SELECT a.id, a.name, a.status, a.score, a.student_id, a.applied_at, a.scored_at, a.invited_at, a.waitlisted_at, a.enrolled_at, c.title ctitle, COALESCE(a.updated_at, a.applied_at) upd, s.activated_at FROM sch_applicants a LEFT JOIN courses c ON c.id=a.course_id LEFT JOIN students s ON s.id=a.student_id WHERE a.partner_id=? AND " . PARTNER_LIVE . " ORDER BY a.id DESC LIMIT 500", [$pid]);
 }
 /** The "sign the agreement" panel shown in place of applicant details until the agreement is signed. */
 function partner_locked_panel(int $n): string {
     return '<div class="sd-card" style="text-align:center;padding:34px 20px"><div style="font-size:38px">🔒</div><h2 style="margin:6px 0">' . ($n ? $n . ' ' . ($n === 1 ? 'person has' : 'people have') . ' registered through your link' : 'Your applicants will appear here') . '</h2>'
         . '<p class="muted" style="max-width:520px;margin:0 auto 14px">Applicant names, stages and points are released once you have signed the Partner Agreement. Nobody is lost: everyone who uses your link is already recorded against your Partner ID.</p><a class="btn btn-primary" href="partner-agreement.php">Sign the agreement</a></div>';
 }
-function partner_tracker_html(array $apps, bool $compact = false): string {
-    $h = '';
-    foreach ($apps as $r) { [$step, $lab, $steps] = partner_stage($r);
-        $h .= '<div class="p-app"><div class="p-app-h"><b>' . e($r['name']) . '</b><span class="muted small">Applied ' . e(dt($r['applied_at'])) . '</span></div><div class="p-steps">';
-        foreach ($steps as $i => [$sl, $done]) $h .= '<div class="p-st ' . ($done ? 'done' : '') . ' ' . ($i + 1 === $step ? 'cur' : '') . '"><i>' . ($done ? '✓' : $i + 1) . '</i><span>' . e($sl) . '</span></div>';
-        $h .= '</div><div class="small" style="margin-top:6px"><b>' . e($lab) . '</b></div></div>';
+/** Name · applied · current status, one row per applicant. Each name opens that applicant's full journey. */
+function partner_list_html(array $apps): string {
+    if (!$apps) return '';
+    $h = '<div class="p-tbl"><table><thead><tr><th>Name</th><th>Applied</th><th>Current status</th></tr></thead><tbody>';
+    foreach ($apps as $r) { [$step, $lab] = partner_stage($r);
+        $h .= '<tr><td><a href="partner-applicant.php?id=' . (int)$r['id'] . '"><b>' . e($r['name']) . '</b></a></td><td class="muted">' . e(dt($r['applied_at'])) . '</td><td><span class="p-st-pill s' . $step . '">' . e($lab) . '</span></td></tr>';
     }
-    return $h;
+    return $h . '</tbody></table></div>';
+}
+/** The full journey of one applicant, with the date each step was reached. [label, reached, date|null, note] */
+function partner_journey(array $a): array {
+    [$step] = partner_stage($a); $st = (string)$a['status'];
+    $assessNote = $st === 'Assessing' ? 'In progress' : '';
+    return [
+        ['Registered', true, $a['applied_at'], ''],
+        ['Assessment taken', $step >= 2, $a['scored_at'] ?: null, $assessNote],
+        ['Invited to enrol', $step >= 3, $a['invited_at'] ?: null, $st === 'Waitlisted' ? 'Under review (waiting list)' : ''],
+        ['Enrolled', $step >= 4, $a['enrolled_at'] ?: null, ''],
+        ['Application fee confirmed · active learner', $step >= 5, $a['activated_at'] ?: null, ''],
+    ];
+}
+
+/** A small ⓘ next to a label; hover, focus or tap shows the explanation. The stylesheet is printed once per page. */
+function tip(string $text): string {
+    static $css = false; $o = '';
+    if (!$css) { $css = true; $o = '<style>' . '.tip{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#efe9e2;color:#373434;font:700 12px/1 Georgia,serif;cursor:help;margin-left:6px;vertical-align:middle;font-style:normal}.tip:hover,.tip:focus{background:#F77F00;color:#fff;outline:0}.tip:after{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 8px);transform:translateX(-50%);width:max-content;max-width:min(280px,80vw);background:#373434;color:#fff;font-family:inherit;font-weight:500;font-size:13px;line-height:1.4;padding:9px 12px;border-radius:10px;text-align:left;white-space:normal;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50;box-shadow:0 6px 20px rgba(0,0,0,.2)}.tip:hover:after,.tip:focus:after{opacity:1}' . '</style>'; }
+    return $o . '<span class="tip" tabindex="0" role="note" data-tip="' . e($text) . '" aria-label="' . e($text) . '">i</span>';
 }

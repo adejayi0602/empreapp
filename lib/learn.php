@@ -350,7 +350,7 @@ function student_bar(array $s, string $active): void {
     $on = (bool)$s['activated_at'];
     $tabs = ['student-dash.php' => ['Overview', true], 'student-work.php' => ['Assignments', $on], 'student-courses.php' => ['Courses', $on], 'community.php' => ['💬 Community', $on], 'student-profile.php' => ['My profile', true]];
     echo '<section class="sd-top"><div class="container"><div class="sd-id">' . student_photo_html($s, 64) . '<div><h1>' . e($s['name']) . '</h1><p><b>' . e($s['student_code']) . '</b> · ' .
-        ($on ? '<span class="sd-pill ok">Account active</span>' : '<span class="sd-pill warn">Payment needed</span>') . '</p></div>
+        ($on ? '<span class="sd-pill ok">Account active</span>' : '<span class="sd-pill warn">Payment needed</span>') . ' ' . student_plan_css() . student_plan_tag((int)$s['id']) . '</p></div>
       <a class="sd-out" href="student-logout.php">Sign out</a></div><nav class="sd-tabs" aria-label="Student dashboard">';
     foreach ($tabs as $f => [$label, $ok]) echo $ok ? '<a href="' . $f . '" class="' . ($active === $f ? 'on' : '') . '">' . e($label) . '</a>' : '<span class="lock" title="Unlocks when your application fee is confirmed">' . e($label) . ' 🔒</span>';
     echo '</nav></div></section>';
@@ -390,4 +390,17 @@ function billing_staff_emails(): array {
     $e = [NOTIFY_EMAIL];
     foreach (q("SELECT email FROM admins WHERE active=1 AND role IN ('super_admin','manager','billing') AND email<>''") as $r) $e[] = $r['email'];
     return array_values(array_unique($e));
+}
+
+/** 'Scholarship' while the student has a scholarship enrolment that is still running, otherwise 'Regular'. */
+function student_plan(int $sid): string {
+    $n = (int)qv("SELECT COUNT(*) FROM enrollments WHERE student_id=? AND COALESCE(route,'')<>'direct' AND status IN ('Pending','Active') AND (ends_at IS NULL OR ends_at='' OR ends_at>?)", [$sid, now()]);
+    return $n ? 'Scholarship' : 'Regular';
+}
+function student_plan_tag(int $sid): string {
+    $sch = student_plan($sid) === 'Scholarship';
+    return '<span class="plan-tag ' . ($sch ? 'sch' : 'reg') . '">' . ($sch ? '🎓 Scholarship' : 'Regular') . '</span>';
+}
+function student_plan_css(): string {
+    return '<style>.plan-tag{display:inline-block;padding:3px 11px;border-radius:99px;font-size:12px;font-weight:800;letter-spacing:.2px;vertical-align:middle}.plan-tag.sch{background:#F77F00;color:#fff}.plan-tag.reg{background:#ece7e1;color:#373434}</style>';
 }

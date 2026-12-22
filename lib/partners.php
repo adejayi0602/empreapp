@@ -36,6 +36,7 @@ function partners_schema(PDO $pdo): void {
     CREATE INDEX IF NOT EXISTS ix_pben ON partner_benefits(partner_id, status);
     ");
     learn_add_cols($pdo, 'partners', ['rank_current' => "TEXT DEFAULT 'associate'", 'rank_override' => "TEXT DEFAULT ''", 'honor_reason' => "TEXT DEFAULT ''", 'rank_since' => 'TEXT', 'rank_points' => 'INTEGER DEFAULT 0']);
+    learn_add_cols($pdo, 'students', ['delete_req_by' => 'TEXT', 'delete_req_at' => 'TEXT']);
     learn_add_cols($pdo, 'partner_profile', ['photo' => 'TEXT', 'photo_name' => 'TEXT']);
     $pdo->exec("CREATE TABLE IF NOT EXISTS partner_visits(id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, visitor TEXT, visited_at TEXT); CREATE INDEX IF NOT EXISTS ix_pvis ON partner_visits(partner_id, visited_at);");
     learn_add_cols($pdo, 'sch_applicants', ['share_name' => 'INTEGER DEFAULT 0', 'partner_id' => 'INTEGER', 'id_flag' => "TEXT DEFAULT ''"]);
@@ -209,7 +210,7 @@ function partner_agreement_css(): string {
 /* ------------------------------------------------------------------ portal chrome */
 function partner_bar(array $p, string $active): void {
     $ok = $p['status'] === 'approved';
-    $tabs = ['partner-dash.php' => ['Overview', $ok], 'partner-offerings.php' => ['My offerings', $ok], 'partner-rank.php' => ['🏅 Rank & benefits', $ok], 'partner-agreement.php' => ['Agreement', true], 'partner-me.php' => ['My profile', true], 'partner-profile.php' => ['Settings', true]];
+    $tabs = ['partner-dash.php' => ['Overview', $ok], 'partner-applicants.php' => ['👥 Applicants', $ok], 'partner-activity.php' => ['Link activity', $ok], 'partner-cohorts.php' => ['Cohort reports', $ok], 'partner-offerings.php' => ['My offerings', $ok], 'partner-rank.php' => ['🏅 Rank & benefits', $ok], 'partner-agreement.php' => ['Agreement', true], 'partner-me.php' => ['My profile', true], 'partner-profile.php' => ['Settings', true]];
     echo '<section class="sd-top"><div class="container"><div class="sd-id">' . partner_photo_html($p, 64) . '<div><h1>' . e($p['name']) . '</h1><p><b>' . e($p['code']) . '</b> · ' . e(PARTNER_TYPES[$p['partner_type']] ?? 'Partner') . ' · ' . partner_rank_badge($p['rank_current'] ?: 'associate', (string)$p['rank_override'] !== '' && $p['rank_override'] === $p['rank_current']) . ' · '
         . ($ok ? '<span class="sd-pill ok">Approved</span>' : '<span class="sd-pill warn">' . e(PARTNER_STATUS[$p['status']] ?? $p['status']) . '</span>') . '</p></div>'
         . (partner_viewas() ? '<a class="sd-out" href="admin/partners.php?id=' . (int)$p['id'] . '&amp;exit=1">Exit view-as</a>' : '<a class="sd-out" href="partner-logout.php">Sign out</a>') . '</div><nav class="sd-tabs" aria-label="Partner portal">';
@@ -220,7 +221,12 @@ function partner_bar(array $p, string $active): void {
     if ($p['disengage_req'] && $p['status'] === 'approved') echo '<div style="background:#fdecea;border-bottom:1px solid #f5c2bd;color:#8a1c14;text-align:center;padding:12px 16px;font-weight:700">Your request to disengage is with the Empre team. Your profile is locked while it is reviewed.</div>';
 }
 function partner_css(): string {
-    return '<style>.p-rank{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12.5px;font-weight:800;background:#fff;color:var(--rc,#6c6663);border:1.5px solid var(--rc,#6c6663)}'
+    return '<style>.p-h{font-size:18px;margin:26px 0 10px;color:#373434}.p-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 6px}.p-tile{background:#fff;border:1px solid #e7e1da;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:2px}.p-tile b{font-size:30px;line-height:1.1;color:#373434}.p-tile span:last-child{font-size:13px;color:#7a7370}.p-ico{font-size:20px}'
+      . '.p-imp{border:2px solid #F77F00;background:#fff7ec;border-radius:18px;padding:16px 18px;margin-bottom:16px}.p-imp h2{margin:0 0 4px;font-size:17px;color:#b45f00}.p-imp-r{display:flex;gap:14px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid #f3d9b5}.p-imp-r>div{flex:1;min-width:240px}'
+      . '.p-pills{display:flex;gap:8px;flex-wrap:wrap}.p-pills a{padding:7px 14px;border-radius:99px;border:1px solid #e7e1da;background:#fff;color:#373434;font-weight:600;font-size:14px;text-decoration:none}.p-pills a i{font-style:normal;background:#f1ece6;border-radius:99px;padding:1px 8px;margin-left:4px;font-size:12px}.p-pills a.on{background:#373434;color:#fff;border-color:#373434}.p-pills a.on i{background:#F77F00;color:#fff}'
+      . '.p-bars{display:flex;align-items:flex-end;gap:6px;height:120px}.p-bars>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}.p-bars i{display:block;width:100%;background:#F77F00;border-radius:6px 6px 2px 2px;min-height:3px}.p-bars span{font-size:11px;color:#8a8480}'
+      . '.sd-tabs{flex-wrap:wrap}'
+      . '.p-rank{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12.5px;font-weight:800;background:#fff;color:var(--rc,#6c6663);border:1.5px solid var(--rc,#6c6663)}'
       . '.p-cover{background:linear-gradient(135deg,#373434,#4a4545 60%,#F77F00);border-radius:22px;color:#fff;padding:30px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}.p-cover .sd-av{border:4px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}.p-cover h2{color:#fff;margin:0 0 6px;font-size:28px}.p-cover p{margin:4px 0;color:#f3efeb}.p-cover .p-rank{background:#fff}'
       . '.p-ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.p-step{border:2px solid var(--line,#e7e1da);border-radius:16px;padding:14px;text-align:center;background:#fff}.p-step.on{border-color:var(--rc);box-shadow:0 0 0 3px color-mix(in srgb,var(--rc) 20%,transparent)}.p-step.done{background:#faf8f5}.p-step b{display:block;font-size:20px}.p-step .e{font-size:30px}'
       . '.p-app{padding:14px 0;border-bottom:1px solid #eee}.p-app:last-child{border:0}.p-app-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.p-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.p-st{text-align:center;font-size:12.5px;color:#8a8480}.p-st i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;margin:0 auto 4px;background:#efe9e2;font-style:normal;font-weight:700;color:#8a8480}.p-st.done i{background:#2B9348;color:#fff}.p-st.done{color:#2B9348;font-weight:600}.p-st.cur i{box-shadow:0 0 0 4px rgba(43,147,72,.2)}.p-pt{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.p-pt:last-child{border:0}@media(max-width:640px){.p-ladder{grid-template-columns:repeat(2,1fr)}}</style>';
@@ -233,11 +239,11 @@ function partner_page_start(array $p, string $active): void {
 }
 function partner_page_end(): void { echo '</div></section>'; include __DIR__ . '/../inc/foot.php'; }
 
-/** The partner behind a Fellowship link, only while the partner is approved AND has signed the agreement. */
+/** The partner behind a Fellowship link while the partner is approved. Applicants are always attributed, so nobody is lost; the partner sees them and earns impact points once the agreement is signed. */
 function partner_for_link(string $slug): ?array {
     $slug = strtolower(preg_replace('/[^a-z0-9-]/', '', $slug)); if ($slug === '') return null;
     $p = q1("SELECT * FROM partners WHERE slug=? AND status='approved'", [$slug]);
-    return ($p && partner_signed((int)$p['id'])) ? $p : null;
+    return $p ?: null;
 }
 
 /* =====================================================================
@@ -278,8 +284,9 @@ function partner_points_calc(array $p): array {
     foreach ($done as $o) { if ($o['kind'] === 'fund') { $cash += (float)$o['amount']; $off += 10; } elseif ($o['kind'] === 'gadget') $off += 10; else $off += 8; $cohorts[$o['cohort']] = 1; }
     $signed = (bool)partner_signed($pid); $months = 0;
     if ($p['approved_at']) $months = max(0, (int)floor((time() - strtotime($p['approved_at'])) / 2629800));
-    $reg = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid]);
-    $learn = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND (status='Enrolled' OR student_id IS NOT NULL)", [$pid]);
+    $sg = (bool)partner_signed($pid);
+    $reg = $sg ? (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid]) : 0;
+    $learn = $sg ? (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND (status='Enrolled' OR student_id IS NOT NULL)", [$pid]) : 0;
     $bonus = (int)qv("SELECT COALESCE(SUM(points),0) FROM partner_points WHERE partner_id=?", [$pid]);
     $b = [
         'contribution' => $cap((int)floor($cash / 10000), PARTNER_CRITERIA['contribution'][2]),
@@ -348,4 +355,23 @@ function partner_stage(array $a): array {
     $step = $active ? 5 : ($enrolled ? 4 : ($invited ? 3 : ($assess ? 2 : 1)));
     $label = $active ? 'Active learner · application fee confirmed' : ($enrolled ? 'Enrolled · application fee pending' : ($invited ? 'Invited to enrol' : ($st === 'Waitlisted' ? 'Under review (waiting list)' : ($assess ? 'Assessment completed' : ($st === 'Assessing' ? 'Assessment in progress' : 'Registered · assessment not started')))));
     return [$step, $label, [['Registered', true], ['Assessment', $assess], ['Invited', $invited], ['Enrolled', $enrolled], ['Active', $active]]];
+}
+
+/** Applicants attributed to a partner, with the facts needed to work out their stage. Names and dates only. */
+function partner_apps(int $pid): array {
+    return q("SELECT a.id, a.name, a.status, a.score, a.student_id, a.applied_at, COALESCE(a.updated_at, a.applied_at) upd, s.activated_at FROM sch_applicants a LEFT JOIN students s ON s.id=a.student_id WHERE a.partner_id=? AND a.status<>'Voided' ORDER BY a.id DESC LIMIT 500", [$pid]);
+}
+/** The "sign the agreement" panel shown in place of applicant details until the agreement is signed. */
+function partner_locked_panel(int $n): string {
+    return '<div class="sd-card" style="text-align:center;padding:34px 20px"><div style="font-size:38px">🔒</div><h2 style="margin:6px 0">' . ($n ? $n . ' ' . ($n === 1 ? 'person has' : 'people have') . ' registered through your link' : 'Your applicants will appear here') . '</h2>'
+        . '<p class="muted" style="max-width:520px;margin:0 auto 14px">Applicant names, stages and points are released once you have signed the Partner Agreement. Nobody is lost: everyone who uses your link is already recorded against your Partner ID.</p><a class="btn btn-primary" href="partner-agreement.php">Sign the agreement</a></div>';
+}
+function partner_tracker_html(array $apps, bool $compact = false): string {
+    $h = '';
+    foreach ($apps as $r) { [$step, $lab, $steps] = partner_stage($r);
+        $h .= '<div class="p-app"><div class="p-app-h"><b>' . e($r['name']) . '</b><span class="muted small">Applied ' . e(dt($r['applied_at'])) . '</span></div><div class="p-steps">';
+        foreach ($steps as $i => [$sl, $done]) $h .= '<div class="p-st ' . ($done ? 'done' : '') . ' ' . ($i + 1 === $step ? 'cur' : '') . '"><i>' . ($done ? '✓' : $i + 1) . '</i><span>' . e($sl) . '</span></div>';
+        $h .= '</div><div class="small" style="margin-top:6px"><b>' . e($lab) . '</b></div></div>';
+    }
+    return $h;
 }

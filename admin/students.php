@@ -11,7 +11,7 @@ if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $fb)) { $where[] = 'date(s.created_at)<=
 $rows = q("SELECT s.*, pt.code pcode, pt.name pname FROM students s LEFT JOIN (SELECT student_id, MIN(partner_id) partner_id FROM sch_applicants WHERE student_id IS NOT NULL GROUP BY student_id) ap ON ap.student_id=s.id LEFT JOIN partners pt ON pt.id=ap.partner_id" . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . " ORDER BY s.id DESC LIMIT 500", $p);
 $counts = array_column(q("SELECT status, COUNT(*) n FROM students GROUP BY status"), 'n', 'status');
 $courses = q("SELECT id,title FROM courses ORDER BY sort,title");
-admin_head('Students & applications', 'students'); ?>
+admin_head('Students & applications', 'students'); echo student_plan_css(); ?>
 <div class="tabs"><a href="students.php" class="<?= $fs === '' ? 'on' : '' ?>">All<i><?= array_sum($counts) ?></i></a>
 <?php foreach (STUDENT_STATUSES as $s): ?><a href="?status=<?= urlencode($s) ?>" class="<?= $fs === $s ? 'on' : '' ?>"><?= e($s) ?><i><?= (int)($counts[$s] ?? 0) ?></i></a><?php endforeach; ?></div>
 <?php if (ctype_digit($fp) && ($pr = q1("SELECT code,name FROM partners WHERE id=?", [(int)$fp]))): ?><div class="flash ok">Showing students who came through partner <b><?= e($pr['name']) ?></b> (<?= e($pr['code']) ?>). <a href="students.php"><b>Show all students</b></a></div><?php endif; ?>
@@ -24,7 +24,7 @@ admin_head('Students & applications', 'students'); ?>
 <div class="card"><div class="tw"><table><thead><tr><th>Student ID</th><th>Name</th><th>Course</th><th>Applied</th><th>Source</th><th>Status</th><th>Payment</th><th class="num">Balance</th><th></th></tr></thead><tbody>
 <?php foreach ($rows as $s): $t = student_totals($s); ?><tr>
 <td><span class="muted small"><b><?= e($s['student_code']) ?></b></span></td>
-<td><a href="student.php?id=<?= $s['id'] ?>"><b><?= e($s['name']) ?></b></a><br><span class="muted small"><?= e($s['email']) ?></span></td>
+<td><a href="student.php?id=<?= $s['id'] ?>"><b><?= e($s['name']) ?></b></a> <?= student_plan_tag((int)$s['id']) ?><br><span class="muted small"><?= e($s['email']) ?></span></td>
 <td><?= e($s['course_title']) ?></td><td class="muted small"><?= e(dt($s['created_at'])) ?></td><td class="small"><?= $s['pcode'] ? '<span class="b b-pending" title="' . e($s['pname']) . '">🤝 ' . e($s['pcode']) . '</span>' : '<span class="muted">Direct</span>' ?></td>
 <td><?= badge($s['status']) ?></td><td><?= badge($t['label']) ?><br><span class="muted small"><?= e($s['plan']) ?></span></td>
 <td class="num"><?= $t['due'] > 0 ? e(money(max(0, $t['balance']))) : '—' ?></td>

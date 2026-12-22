@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Server-side permission check for every action (the UI also hides buttons, but this is what enforces it)
     $need = ['profile' => 'students.edit', 'application' => 'students.edit', 'add_invoice' => 'billing.manage', 'quick_plan' => 'billing.manage',
              'cancel_invoice' => 'billing.manage', 'reopen_invoice' => 'billing.manage', 'add_payment' => 'billing.manage', 'payment_status' => 'billing.manage',
-             'delete_invoice' => 'billing.delete', 'delete_payment' => 'billing.delete', 'delete_student' => 'students.delete', 'learn_activate' => 'settings.manage', 'learn_lock' => 'settings.manage'];
+             'delete_invoice' => 'billing.delete', 'delete_payment' => 'billing.delete', 'delete_student' => 'students.delete', 'request_delete' => 'students.delete', 'approve_delete' => 'students.delete', 'decline_delete' => 'students.delete', 'learn_activate' => 'settings.manage', 'learn_lock' => 'settings.manage'];
     if (!isset($need[$a])) deny();
     require_perm($need[$a]);
     switch ($a) {
@@ -122,9 +122,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     case 'learn_lock':
         run("UPDATE enrollments SET status='Pending', started_at=NULL, ends_at=NULL WHERE student_id=? AND status='Active'", [$id]); run("UPDATE students SET activated_at=NULL WHERE id=?", [$id]);
         log_act('student', $id, 'Dashboard locked until payment is confirmed'); flash('Dashboard locked. It unlocks again when you confirm a payment or approve the student.'); break;
-    case 'delete_student':
-        if (qv("SELECT COUNT(*) FROM payments WHERE student_id=? AND status='Confirmed'", [$id])) { flash('This student has confirmed payments. Set status to Withdrawn instead of deleting.', 'err'); break; }
-        run("DELETE FROM students WHERE id=?", [$id]); run("DELETE FROM activity WHERE entity='student' AND entity_id=?", [$id]); flash('Student deleted.'); redirect('students.php');
+    case 'delete_student': case 'request_delete': case 'approve_delete': case 'decline_delete':
+        $paid = (int)qv("SELECT COUNT(*) FROM payments WHERE student_id=? AND status='Confirmed'", [$id]); $withdrawn = $s['status'] === 'Withdrawn';
+        if ($a === 'decline_delete') { if (!is_super()) { flash('Only a Super Admin can decide on deletion requests.', 'err'); break; } run("UPDATE students SET delete_req_by=NULL, delete_req_at=NULL WHERE id=?", [$id]); log_act('student', $id, 'Deletion request declined by ' . $me); flash('Deletion request declined.'); break; }
+        if ($paid && !$withdrawn) { flash('This student has confirmed payments. Set the status to Withdrawn first, then delete.', 'err'); break; }
+        if ($a === 'request_delete') {
+            run("UPDATE students SET delete_req_by=?, delete_req_at=? WHERE id=?", [$me, now(), $id]); log_act('student', $id, 'Deletion requested by ' . $me);
+            partner_notify_admins('Approval needed: delete student ' . $s['student_code'], $me . " asked to delete " . $s['name'] . ' (' . $s['student_code'] . ").\nReview it here: " . site_url('admin/student.php?id=' . $id));
+            flash('Request sent. A Super Admin will review it.'); break;
+        }
+        if (!is_super() && $paid) { flash('Only a Super Admin can delete a student who has payment records. Use "Request deletion".', 'err'); break; }
+        if (!is_super() && $a === 'approve_delete') { flash('Only a Super Admin can approve deletions.', 'err'); break; }
+        run("UPDATE sch_applicants SET student_id=NULL WHERE student_id=?", [$id]);
+        run("DELETE FROM students WHERE id=?", [$id]); run("DELETE FROM activity WHERE entity='student' AND entity_id=?", [$id]);
+        log_act('student', 0, 'Student ' . $s['student_code'] . ' (' . $s['name'] . ') deleted by ' . $me . ($paid ? ' (had confirmed payments)' : '')); flash('Student deleted.'); redirect('students.php');
     }
     redirect($back);
 }
@@ -138,7 +149,7 @@ foreach ($invoices as &$i) { $i['st'] = invoice_state($i); if ($i['status'] !== 
 admin_head($s['name'], 'students'); ?>
 <p><a href="students.php" class="muted">← All students</a></p>
 <div class="card" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between">
-  <div><span class="sid"><?= e($s['student_code']) ?></span> &nbsp;<?= badge($s['status']) ?> <?= badge($t['label']) ?><br><span class="muted"><?= e($s['course_title']) ?> · applied <?= e(dt($s['created_at'])) ?></span></div>
+  <div><?= student_plan_css() ?><span class="sid"><?= e($s['student_code']) ?></span> &nbsp;<?= student_plan_tag($id) ?> <?= badge($s['status']) ?> <?= badge($t['label']) ?><br><span class="muted"><?= e($s['course_title']) ?> · applied <?= e(dt($s['created_at'])) ?></span></div>
   <?php if (can('billing.view')): ?><div class="totals" style="margin:0;min-width:min(100%,560px)"><div><small>Total due</small><b><?= e(money($t['due'])) ?></b></div><div><small>Invoiced</small><b><?= e(money($t['invoiced'])) ?></b></div><div><small>Paid</small><b><?= e(money($t['paid'])) ?></b></div><div class="bal"><small>Balance</small><b><?= e(money(max(0, $t['balance']))) ?></b></div></div><?php endif; ?>
 </div>
 
@@ -241,5 +252,14 @@ admin_head($s['name'], 'students'); ?>
 <?php endif; ?>
 
 <div class="grid g2"><div><?php activity_box('student', $id); ?></div>
-<div><?php if (can('students.delete')): ?><form method="post" class="card" data-confirm="Delete this student and all invoices? This cannot be undone."><?= csrf_field() ?><input type="hidden" name="action" value="delete_student"><h3>Danger zone</h3><p class="muted small">Students with confirmed payments cannot be deleted; set the status to Withdrawn instead.</p><button class="btn danger sm">Delete student</button></form><?php endif; ?></div></div>
+<div><?php if (can('students.delete')): $cp = (int)qv("SELECT COUNT(*) FROM payments WHERE student_id=? AND status='Confirmed'", [$id]); $wd = $s['status'] === 'Withdrawn'; ?>
+<div class="card" style="border:1.5px solid #e9b8b0"><h3 style="color:#b3261e">Danger zone</h3>
+<?php if ($s['delete_req_at']): ?><p class="small"><b>Deletion requested</b> by <?= e($s['delete_req_by']) ?> on <?= e(dt($s['delete_req_at'], 'd M Y, H:i')) ?>.</p><?php endif; ?>
+<?php if ($cp && !$wd): ?><p class="muted small">This student has confirmed payments, so the record is protected. <b>Set the status to Withdrawn</b> first. After that <?= is_super() ? 'you can delete it permanently here' : 'you can ask a Super Admin to approve deletion' ?>.</p>
+<?php elseif (is_super()): ?><form method="post" data-confirm="<?= $cp ? 'Permanently delete this student, with all invoices and payment records? This cannot be undone.' : 'Delete this student and all invoices? This cannot be undone.' ?>"><?= csrf_field() ?><input type="hidden" name="action" value="<?= $s['delete_req_at'] ? 'approve_delete' : 'delete_student' ?>"><button class="btn danger sm"><?= $s['delete_req_at'] ? 'Approve &amp; delete permanently' : ($cp ? 'Force delete permanently' : 'Delete student') ?></button></form>
+<?php if ($s['delete_req_at']): ?><form method="post" style="margin-top:8px"><?= csrf_field() ?><input type="hidden" name="action" value="decline_delete"><button class="btn sm ghost">Decline request</button></form><?php endif; ?>
+<?php elseif ($s['delete_req_at']): ?><p class="muted small">Waiting for a Super Admin to approve.</p>
+<?php elseif ($cp): ?><form method="post" data-confirm="Ask a Super Admin to approve deleting this withdrawn student?"><?= csrf_field() ?><input type="hidden" name="action" value="request_delete"><button class="btn sm">Request deletion (needs Super Admin approval)</button></form>
+<?php else: ?><form method="post" data-confirm="Delete this student and all invoices? This cannot be undone."><?= csrf_field() ?><input type="hidden" name="action" value="delete_student"><button class="btn danger sm">Delete student</button></form><?php endif; ?></div>
+<?php endif; ?></div></div>
 <?php admin_foot();

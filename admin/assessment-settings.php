@@ -3,6 +3,12 @@ require __DIR__ . '/../lib/admin_ui.php'; require_admin(); require_perm('assess.
 $courses = q("SELECT id,title,assess_cutoff FROM courses ORDER BY sort,title");
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $err = [];
+    if (post('action', 12) === 'portal') {   // open / close by hand, or hand control back to the dates
+        $to = post('mode', 8); $to = in_array($to, ['open', 'closed'], true) ? $to : '';
+        sch_set_override($to, admin_user()['name'] ?? 'an admin');
+        flash($to === '' ? 'The application portal now follows the dates automatically.' : ($to === 'open' ? 'The application portal is open.' : 'The application portal is closed.'));
+        redirect('assessment-settings.php');
+    }
     $date = function ($k) use (&$err) { $v = post($k, 10); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) { $err[] = 'Check the dates.'; return null; } return $v; };
     $o = $date('open_date'); $c = $date('close_date'); $l = $date('late_close_date');
     if ($o && $c && $l && !($o <= $c && $c <= $l)) $err[] = 'Dates must run in order: opens, closes, late registration ends.';
@@ -20,8 +26,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     redirect('assessment-settings.php');
 }
-$win = sch_window(); admin_head('Intake settings', 'asettings'); ?>
-<p class="muted">Applications right now: <b><?= e($win['state']) ?></b><?= $win['msg'] ? ' · ' . e($win['msg']) : '' ?>. <?= sch_count_applicants() ?> application(s) received.</p>
+$win = sch_window(); $ovr = sch_override(); admin_head('Intake settings', 'asettings');
+$lab = ['off' => 'Off', 'before' => 'Not open yet', 'open' => 'Open', 'late' => 'Open (late registration)', 'closed' => 'Closed', 'full' => 'Full']; ?>
+<div class="card" style="border-left:6px solid <?= in_array($win['state'], ['open', 'late'], true) ? '#2e9e5b' : '#F77F00' ?>;margin-bottom:18px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+    <div><b style="font-size:17px">Application portal</b><?= tip('Opens and closes by itself on the dates below, so nobody has to remember. You can still open or close it by hand at any time.') ?><br>
+      <span style="font-size:22px;font-weight:800"><?= e($lab[$win['state']] ?? $win['state']) ?></span> <span class="muted">· <?= $ovr === '' ? 'automatic' : 'manual' ?></span><br>
+      <span class="muted"><?= e(sch_schedule_note()) ?></span></div>
+    <form method="post" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><?= csrf_field() ?><input type="hidden" name="action" value="portal">
+      <button class="btn <?= $ovr === '' ? '' : 'ghost' ?>" name="mode" value="">Follow dates</button><?= tip('Automatic: opens and closes on the dates below.') ?>
+      <button class="btn <?= $ovr === 'open' ? '' : 'ghost' ?>" name="mode" value="open">Open now</button><?= tip('Opens the form right away, ignoring the dates, until you choose Follow dates.') ?>
+      <button class="btn <?= $ovr === 'closed' ? '' : 'ghost' ?>" name="mode" value="closed">Close now</button><?= tip('Closes the form right away, ignoring the dates, until you choose Follow dates.') ?></form>
+  </div>
+</div>
+<p class="muted"><?= sch_count_applicants() ?> application(s) received.</p>
 <form method="post" class="grid g2"><?= csrf_field() ?>
 <div class="card" style="margin:0"><h3>Application window</h3>
   <p class="muted small">Scholarship on or off for all courses is the master switch on the <a href="index.php">Admin dashboard</a>. A course can override it under Courses.</p>

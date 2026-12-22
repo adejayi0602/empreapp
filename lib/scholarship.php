@@ -123,6 +123,9 @@ function sch_count_applicants(): int { return (int)qv("SELECT COUNT(*) FROM sch_
 function sch_window(): array {
     $cap = (int)sch('apply_cap');
     if ($cap > 0 && sch_count_applicants() >= $cap) return ['state' => 'full', 'msg' => 'We have received the maximum number of applications for this cohort. Please follow @empre_technologies for the next intake.'];
+    $ov = sch_override();   // an admin's manual choice beats the dates until they switch back to the schedule
+    if ($ov === 'open') return ['state' => 'open', 'msg' => 'Applications are open.'];
+    if ($ov === 'closed') return ['state' => 'closed', 'msg' => 'Applications for this cohort have closed.'];
     if (sch('dates_on') === '1') {
         $t = date('Y-m-d'); $o = sch('open_date'); $c = sch('close_date'); $l = sch('late_close_date');
         if ($t < $o) return ['state' => 'before', 'msg' => 'Applications open on ' . dt($o, 'j F Y') . '.'];
@@ -131,6 +134,23 @@ function sch_window(): array {
         return ['state' => 'closed', 'msg' => 'Applications for this cohort have closed.'];
     }
     return ['state' => 'open', 'msg' => ''];
+}
+/** '' = follow the dates (automatic), 'open' = an admin opened it by hand, 'closed' = an admin closed it by hand. */
+function sch_override(): string { $v = sch('override'); return in_array($v, ['open', 'closed'], true) ? $v : ''; }
+function sch_set_override(string $to, string $by): void {
+    $to = in_array($to, ['open', 'closed'], true) ? $to : ''; $from = sch_override();
+    sch_set('override', $to);
+    if ($from !== $to) log_act('settings', 0, 'Application portal set to ' . ($to === '' ? 'follow the schedule' : ($to === 'open' ? 'Open (manual)' : 'Closed (manual)')) . ' by ' . $by);
+}
+/** One line saying what happens next, for the admin panel. */
+function sch_schedule_note(): string {
+    if (sch_override() !== '') return 'Set by hand, so the dates are not being applied right now.';
+    if (sch('dates_on') !== '1') return 'The dates are switched off, so the form stays open.';
+    $w = sch_window()['state'];
+    if ($w === 'before') return 'Opens automatically at 12:00 am on ' . dt(sch('open_date'), 'l j F Y') . '.';
+    if ($w === 'open') return 'Closes automatically at the end of ' . dt(sch('close_date'), 'l j F Y') . ', then late registration runs to the end of ' . dt(sch('late_close_date'), 'j F Y') . '.';
+    if ($w === 'late') return 'Late registration closes automatically at the end of ' . dt(sch('late_close_date'), 'l j F Y') . '.';
+    return $w === 'full' ? 'The application limit has been reached.' : 'The schedule has finished.';
 }
 /** Counts of published courses by how they enrol right now: ['scholarship' => n, 'direct' => n, 'closed' => n, 'own' => courses with their own setting]. */
 function enrol_counts(): array {

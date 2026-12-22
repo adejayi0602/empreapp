@@ -37,7 +37,8 @@ function partners_schema(PDO $pdo): void {
     ");
     learn_add_cols($pdo, 'partners', ['rank_current' => "TEXT DEFAULT 'associate'", 'rank_override' => "TEXT DEFAULT ''", 'honor_reason' => "TEXT DEFAULT ''", 'rank_since' => 'TEXT', 'rank_points' => 'INTEGER DEFAULT 0']);
     learn_add_cols($pdo, 'partner_profile', ['photo' => 'TEXT', 'photo_name' => 'TEXT']);
-    learn_add_cols($pdo, 'sch_applicants', ['partner_id' => 'INTEGER', 'id_flag' => "TEXT DEFAULT ''"]);
+    $pdo->exec("CREATE TABLE IF NOT EXISTS partner_visits(id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, visitor TEXT, visited_at TEXT); CREATE INDEX IF NOT EXISTS ix_pvis ON partner_visits(partner_id, visited_at);");
+    learn_add_cols($pdo, 'sch_applicants', ['share_name' => 'INTEGER DEFAULT 0', 'partner_id' => 'INTEGER', 'id_flag' => "TEXT DEFAULT ''"]);
     $pdo->exec("CREATE INDEX IF NOT EXISTS ix_sch_partner ON sch_applicants(partner_id)");
 }
 
@@ -329,4 +330,11 @@ function partner_benefit_create(int $pid, array $d, string $by): int {
     log_act('partner', $pid, 'Benefit offered: ' . $d['title']);
     partner_mail($p['email'], 'A partner benefit is waiting for you: ' . $d['title'], 'You have a benefit to claim 🎁', "Empre Technologies has prepared a benefit for {$p['name']}.\n\n{$d['kind']}: {$d['title']}\n" . ($d['details'] ? $d['details'] . "\n" : '') . ($d['expires_on'] ? "\nPlease claim it by " . dt($d['expires_on']) . '.' : "\nPlease claim it from your partner portal."), 'Claim my benefit', site_url('partner-rank'));
     return $id;
+}
+
+/** Counts one visit to a Fellowship link (once per visitor per day, never bots). */
+function partner_log_visit(int $pid): void {
+    $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? ''); if ($ua === '' || preg_match('/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slurp|curl|wget/i', $ua)) return;
+    $v = substr(hash_hmac('sha256', client_ip() . '|' . $ua . '|' . date('Y-m-d'), identity_pepper()), 0, 20);
+    if (!q1("SELECT 1 FROM partner_visits WHERE partner_id=? AND visitor=?", [$pid, $v])) run("INSERT INTO partner_visits(partner_id,visitor,visited_at) VALUES(?,?,?)", [$pid, $v, now()]);
 }

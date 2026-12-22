@@ -4,14 +4,14 @@ $title = 'Apply for the Empre Scholarship | Empre Technologies Academy'; $desc =
 $courses = array_values(array_filter(active_courses(), fn($c) => course_route($c) === 'scholarship')); $pre = course_by_slug((string)($_GET['c'] ?? ''));
 if ($pre && course_route($pre) !== 'scholarship') $pre = null;   // a course that is not on the scholarship is enrolled normally from its own page
 $fp = partner_for_link((string)($_GET['fellow'] ?? ($_POST['fellow'] ?? ($_COOKIE['emp_fellow'] ?? '')))); $blocked = false;
-$errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => '', 'referred' => '', 'referrer_name' => ''];
+$errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => '', 'referred' => 'no', 'referrer_name' => ''];
 $win = sch_window(); $accepting = in_array($win['state'], ['open', 'late'], true) && (bool)$courses;
 if (!$courses && in_array($win['state'], ['open', 'late', 'before'], true)) $win = ['state' => 'off', 'msg' => 'No course is open for scholarship applications right now. Please check back soon, or enrol directly in a course.'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     foreach ($v as $k => $_) $v[$k] = line(post($k, 120));
-    if ($fp) { $v['referred'] = 'yes'; $v['referrer_name'] = $fp['fellowship_name']; }   // arrived through a partner's Fellowship link
+    $v['referred'] = $fp ? 'yes' : 'no'; $v['referrer_name'] = $fp ? $fp['fellowship_name'] : '';   // arrived through a partner's Fellowship link
     if (post('hp_extra_notes') !== '') $errors['form'] = 'We could not submit this form. If your browser filled in a hidden field, please refresh the page and try again.';
     elseif (time() - (int)post('_ts', 12) < 3) $errors['form'] = 'That was very quick. Please check your details and press the button again.';
     if (!$accepting) $errors['form'] = $win['msg'];
@@ -25,8 +25,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$course) $errors['course_id'] = 'Please select a course.';
     if (!filter_var($v['email'], FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Enter a valid email address.';
     if (!preg_match('/^\+?[0-9][0-9 \-()]{6,18}$/', $v['phone'])) $errors['phone'] = 'Enter a valid phone number.';
-    if (!in_array($v['referred'], ['yes', 'no'], true)) $errors['referred'] = 'Please tell us whether someone referred you.';
-    elseif ($v['referred'] === 'yes' && mb_strlen($v['referrer_name']) < 2) $errors['referrer_name'] = 'Please enter the name of the person who referred you.';
     if (post('laptop') !== '1') $errors['laptop'] = 'You need a working laptop or computer to take part.';
     if (post('internet') !== '1') $errors['internet'] = 'You need reliable internet access to take part.';
     if (post('consent') !== '1') $errors['consent'] = 'Please agree to the scholarship terms and privacy notice to apply.';
@@ -51,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         throttle_hit('sch_apply:' . client_ip());
         $r = sch_create_applicant($v, $win['state'] === 'late');
         identity_record('scholar', (int)$r['id'], ['name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone']], (int)$idn['log']);
-        if ($fp) run("UPDATE sch_applicants SET partner_id=? WHERE id=?", [(int)$fp['id'], (int)$r['id']]);
+        if ($fp) run("UPDATE sch_applicants SET partner_id=?, share_name=? WHERE id=?", [(int)$fp['id'], post('share_name') === '1' ? 1 : 0, (int)$r['id']]);
         if ($idn['verdict'] === 'review') run("UPDATE sch_applicants SET id_flag=? WHERE id=?", ['Possible duplicate of application #' . $idn['ref'] . ': ' . identity_signal_text($idn['signals']), (int)$r['id']]);
         $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$r['id']]);
         sch_send_assess_link($a);
@@ -82,12 +80,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
     <?php if ($accepting): ?>
     <form method="post" action="scholarship-apply.php<?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>
       <?= csrf_field() ?><?= $fp ? '<input type="hidden" name="fellow" value="' . e($fp['slug']) . '">' : '' ?>
-      <?php if (!$fp): ?><div class="field"><label>Were you referred by someone?</label>
-        <div class="radio-row" style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0">
-          <label><input type="radio" name="referred" value="yes" <?= $v['referred'] === 'yes' ? 'checked' : '' ?> required> Yes</label>
-          <label><input type="radio" name="referred" value="no" <?= $v['referred'] === 'no' ? 'checked' : '' ?>> No</label></div><?= $err('referred') ?></div>
-      <div class="field" id="refWrap" style="<?= $v['referred'] === 'yes' ? '' : 'display:none' ?>"><label for="referrer_name">Name of the person who referred you</label><input id="referrer_name" name="referrer_name" value="<?= e($v['referrer_name']) ?>" maxlength="120" placeholder="Their full name" autocomplete="off"><?= $err('referrer_name') ?></div>
-      <script>(function(){var w=document.getElementById('refWrap'),i=document.getElementById('referrer_name');document.querySelectorAll('input[name=referred]').forEach(function(r){r.addEventListener('change',function(){var y=r.value==='yes'&&r.checked;if(r.checked){w.style.display=y?'':'none';if(y)i.focus()}})})})();</script><?php endif; ?>
+
       <div class="field"><label for="course_id">Course you want to study</label>
         <select id="course_id" name="course_id" required><option value="">Select a course</option>
           <?php foreach ($courses as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (string)$c['id'] === $v['course_id'] ? 'selected' : '' ?>><?= e($c['title']) ?></option><?php endforeach; ?>
@@ -106,6 +99,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
         <label><input type="checkbox" name="laptop" value="1" <?= post('laptop') === '1' ? 'checked' : '' ?>> I have a working laptop or computer for the classes</label><?= $err('laptop') ?>
         <label><input type="checkbox" name="internet" value="1" <?= post('internet') === '1' ? 'checked' : '' ?>> I have reliable internet access for live online classes</label><?= $err('internet') ?>
         <label><input type="checkbox" name="consent" value="1" <?= post('consent') === '1' ? 'checked' : '' ?>> I have read the <a href="scholarship-terms.php" target="_blank" rel="noopener">scholarship terms and privacy notice</a>. I confirm my details are true, and I agree that Empre Technologies Limited may use them to run the scholarship.</label><?= $err('consent') ?>
+        <?php if ($fp): ?><label><input type="checkbox" name="share_name" value="1" <?= post('share_name') === '1' ? 'checked' : '' ?>> <span>Optional: let <?= e($fp['fellowship_name']) ?> see that I applied through their link (my name only)</span></label><?php endif; ?>
         <small>Classes are live and online. We confirm this before enrolment.</small></div>
       <div class="hp" aria-hidden="true"><label>Leave empty <input type="text" name="hp_extra_notes" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label></div>
       <input type="hidden" name="_ts" value="<?= time() ?>">

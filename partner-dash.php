@@ -3,6 +3,11 @@ require __DIR__ . '/lib/bootstrap.php';
 $title = 'Partner overview | Empre Technologies'; $desc = 'Your Fellowship statistics.'; $active = 'training.php';
 $p = require_partner(true); $st = partner_stats((int)$p['id']); $t = $st['total']; $sig = partner_signed((int)$p['id']);
 $url = partner_fellowship_url($p);
+$vis = (int)qv("SELECT COUNT(*) FROM partner_visits WHERE partner_id=?", [(int)$p['id']]); $visWeek = (int)qv("SELECT COUNT(*) FROM partner_visits WHERE partner_id=? AND visited_at>?", [(int)$p['id'], date('Y-m-d H:i:s', time() - 7 * 86400)]);
+$feed = []; foreach (q("SELECT visited_at FROM partner_visits WHERE partner_id=? ORDER BY id DESC LIMIT 12", [(int)$p['id']]) as $r) $feed[] = [$r['visited_at'], '👁', 'Someone opened your Fellowship link'];
+$stLabel = ['Applied' => 'registered', 'Assessing' => 'is taking the assessment', 'Scored' => 'finished the assessment', 'Invited' => 'was selected', 'Waitlisted' => 'is on the waiting list', 'Enrolled' => 'is now learning'];
+foreach (q("SELECT name, share_name, status, applied_at FROM sch_applicants WHERE partner_id=? AND status<>'Voided' ORDER BY id DESC LIMIT 12", [(int)$p['id']]) as $r) $feed[] = [$r['applied_at'], '🎓', ($r['share_name'] ? e($r['name']) : 'A scholar (name withheld)') . ' ' . ($stLabel[$r['status']] ?? 'registered')];
+usort($feed, fn($a, $b) => strcmp((string)$b[0], (string)$a[0])); $feed = array_slice($feed, 0, 15);
 $tile = fn($n, $l) => '<div><b style="font-size:26px;display:block">' . e((string)$n) . '</b><span class="muted small">' . e($l) . '</span></div>';
 $pct = fn($v) => $v === null ? '–' : $v . '%';
 partner_page_start($p, 'partner-dash.php');
@@ -14,8 +19,11 @@ partner_page_start($p, 'partner-dash.php');
     <a class="btn btn-outline-dark" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('Apply for the Empre Technologies Academy scholarship through ' . $p['fellowship_name'] . ': ' . $url) ?>">Share on WhatsApp</a></div>
   <?php if (!$sig): ?><p class="sd-lock" style="margin-top:14px">You have not signed the Partner Agreement yet. Your link only starts counting scholars once you have signed. <a href="partner-agreement.php"><b>Sign now</b></a></p><?php endif; ?></div>
 <h2 style="margin:22px 0 10px">All cohorts together</h2>
-<div class="sd-card"><div class="sd-stats"><?= $tile($t['registered'], 'Registered through you') . $tile($t['assessed'], 'Took the assessment') . $tile($t['selected'] + $t['enrolled'], 'Selected / enrolled') . $tile($t['enrolled'], 'Now learning') . $tile($pct($t['completion']), 'Assignments done') . $tile($t['avgGrade'] === null ? '–' : $t['avgGrade'] . '%', 'Average grade') ?></div>
-  <p class="muted small" style="margin:0">Figures are summaries only. In line with the Partner Agreement (section 7), Empre does not share individual scholar details.</p></div>
+<div class="sd-card"><div class="sd-stats"><?= $tile($vis, 'Link visits (' . $visWeek . ' this week)') . $tile($t['registered'], 'Registered through you') . $tile($t['assessed'], 'Took the assessment') . $tile($t['selected'] + $t['enrolled'], 'Selected / enrolled') . $tile($t['enrolled'], 'Now learning') . $tile($pct($t['completion']), 'Assignments done') . $tile($t['avgGrade'] === null ? '–' : $t['avgGrade'] . '%', 'Average grade') ?></div>
+  <p class="muted small" style="margin:0">Totals are summaries. Under the Partner Agreement (section 7), a scholar’s name is shown only when they choose to share it.</p></div>
+<h2 style="margin:22px 0 10px">Recent activity on your link</h2>
+<div class="sd-card"><?php if (!$feed): ?><p class="muted" style="margin:0">Nothing yet. When someone uses your link, it appears here.</p><?php endif; foreach ($feed as [$when, $ico, $txt]): ?><div class="p-pt"><div><?= $ico ?> <?= $txt ?></div><span class="muted small"><?= e(dt($when, 'j M, g:ia')) ?></span></div><?php endforeach; ?>
+  <p class="muted small" style="margin:10px 0 0">A scholar’s name shows only if they chose to share it when they applied. Otherwise it stays private, as the Partner Agreement (section 7) says.</p></div>
 <h2 style="margin:22px 0 10px">By cohort</h2>
 <?php if (!$st['cohorts']): ?><div class="sd-card"><p class="muted" style="margin:0">No one has registered through your Fellowship yet. Share your link to get started.</p></div>
 <?php else: foreach ($st['cohorts'] as $name => $r): ?>

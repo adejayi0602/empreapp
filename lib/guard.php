@@ -261,7 +261,7 @@ function guard_signatures(): array {
         'eval of request data'     => '~\b(eval|assert|create_function)\s*\(\s*[^;]{0,40}\$_(GET|POST|REQUEST|COOKIE|SERVER)~i',
         'shell exec of request'    => '~\b(system|exec|shell_exec|passthru|popen|proc_open)\s*\(\s*[^;]{0,60}\$_(GET|POST|REQUEST|COOKIE)~i',
         'callback from request'    => '~\b(array_map|call_user_func(_array)?|usort|uasort|array_filter|register_shutdown_function)\s*\(\s*\$_(GET|POST|REQUEST|COOKIE)~i',
-        'preg /e modifier'         => '~preg_replace\s*\(\s*([\'"]).{1,80}/[a-z]*e[a-z]*\1~is',
+        'preg /e modifier'         => '~preg_replace\s*\(\s*([\'"])([/#\~|!@%])(?:(?!\1)[^\n]){1,80}?\2[a-z]*e[a-z]*\1\s*,~i',
         'include of request path'  => '~\b(include|require)(_once)?\s*\(?\s*\$_(GET|POST|REQUEST|COOKIE)~i',
         'known webshell'           => '~(c99shell|r57shell|b374k|wso\s*shell|FilesMan|WSOshell|Weevely|php-backdoor|IndoXploit|alfa\s*team|p0wny|China\s*Chopper|\bphpspy\b)~i',
         'remote code download'     => '~(file_put_contents|fwrite|fputs)\s*\([^;]{0,120}(file_get_contents|curl_exec)\s*\(\s*[\'"]https?://~i',

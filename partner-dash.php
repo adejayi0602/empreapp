@@ -9,7 +9,7 @@ $apps = partner_apps($pid); $nApps = count($apps); $c = ['reg' => $nApps, 'ass' 
 foreach ($apps as $r) { $stp = partner_stage($r)[0]; if ($stp >= 2) $c['ass']++; if ($stp >= 3) $c['inv']++; if ($stp >= 4) $c['enr']++; if ($stp >= 5) $c['act']++; }
 $tile = fn($n, $l, $ico = '') => '<div class="p-tile"><span class="p-ico">' . $ico . '</span><b>' . e((string)$n) . '</b><span>' . e($l) . '</span></div>';
 $todo = [];
-if (!$sig) $todo[] = ['Sign the Partner Agreement', 'Until you sign, your applicants stay <b>hidden</b> from you and do <b>not earn you points or rank</b>. Everyone who uses your link is still recorded against your Partner ID, so nobody is lost.', 'partner-agreement.php', 'Sign now'];
+if (!$sig) $todo[] = ['Sign the Partner Agreement', 'Your link, applicants and rank all work without it. But <b>you can only claim benefits</b> (cash, gifts, travel, recognition) <b>after you have signed</b>.', 'partner-agreement.php', 'Sign now'];
 if (!(int)qv("SELECT COUNT(*) FROM partner_offerings WHERE partner_id=?", [$pid])) $todo[] = ['Choose how you will support', 'You have not added an offering (fund the cohort, refer scholars or supply a study gadget). Offerings earn rank points.', 'partner-offerings.php', 'Add offering'];
 if (!empty($p['disengage_req'])) $todo[] = ['Disengagement request pending', 'Your request is awaiting Empre. Editing is locked until we respond.', '', ''];
 partner_page_start($p, 'partner-dash.php');
@@ -23,9 +23,9 @@ partner_page_start($p, 'partner-dash.php');
     <a class="btn btn-outline-dark" target="_blank" rel="noopener" href="https://wa.me/?text=<?= rawurlencode('Apply for the Empre Technologies Academy scholarship through ' . $p['fellowship_name'] . ': ' . $url) ?>">Share on WhatsApp</a></div>
   <p class="muted small" style="margin:10px 0 0">Your Partner ID: <b><?= e($p['code']) ?></b></p></div>
 <h2 class="p-h">At a glance</h2>
-<?php if ($sig): ?><div class="p-tiles"><?= $tile($vis, 'Link visits · ' . $visWeek . ' this week', '👁') . $tile($c['reg'], 'Registered', '📝') . $tile($c['ass'], 'Assessed', '🧪') . $tile($c['inv'], 'Invited', '✉️') . $tile($c['enr'], 'Enrolled', '🎓') . $tile($c['act'], 'Active learners', '✅') ?></div>
+<?php if (true): ?><div class="p-tiles"><?= $tile($vis, 'Link visits · ' . $visWeek . ' this week', '👁') . $tile($c['reg'], 'Registered', '📝') . $tile($c['ass'], 'Assessed', '🧪') . $tile($c['inv'], 'Invited', '✉️') . $tile($c['enr'], 'Enrolled', '🎓') . $tile($c['act'], 'Active learners', '✅') ?></div>
 <h2 class="p-h">Latest applicants <a class="small" href="partner-applicants.php" style="font-weight:600;margin-left:8px">See all →</a></h2>
 <div class="sd-card"><?php if (!$apps): ?><p class="muted" style="margin:0">No one has applied through your link yet. As soon as someone does, you can follow every step here.</p><?php endif; ?><?= partner_tracker_html(array_slice($apps, 0, 3)) ?></div>
-<?php else: ?><div class="p-tiles"><?= $tile($vis, 'Link visits · ' . $visWeek . ' this week', '👁') . $tile('🔒', 'Registered', '📝') . $tile('🔒', 'Assessed', '🧪') . $tile('🔒', 'Invited', '✉️') ?></div><?= partner_locked_panel($nApps) ?><?php endif; ?>
+<?php endif; ?>
 <p class="muted small" style="margin-top:16px">Under the Partner Agreement (section 7) you see each applicant’s name, application date and stage. Contact details are never shared.</p>
 <?php partner_page_end();

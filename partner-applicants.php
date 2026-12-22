@@ -11,7 +11,7 @@ $show = array_values(array_filter($apps, fn($r) => ($f === '' || (string)partner
 partner_page_start($p, 'partner-applicants.php');
 ?>
 <h2 class="p-h" style="margin-top:0">Your applicants</h2>
-<?php if (!$sig): ?><?= partner_locked_panel(count($apps)) ?><?php else: ?>
+<?php if (true): ?>
 <div class="p-pills"><?php foreach ($tabs as $k => [$l, $n]): ?><a href="?stage=<?= $k ?>" class="<?= (string)$f === (string)$k ? 'on' : '' ?>"><?= e($l) ?> <i><?= $n ?></i></a><?php endforeach; ?></div>
 <form method="get" style="margin:12px 0"><input type="hidden" name="stage" value="<?= e($f) ?>"><input name="q" value="<?= e($q) ?>" placeholder="Search by name" style="padding:10px 12px;border:1px solid #e7e1da;border-radius:10px;font:inherit;min-width:240px"> <button class="btn btn-outline-dark">Search</button></form>
 <div class="sd-card"><?php if (!$show): ?><p class="muted" style="margin:0"><?= $apps ? 'No applicants match this filter.' : 'No one has applied through your link yet.' ?></p><?php endif; ?><?= partner_tracker_html($show) ?></div>

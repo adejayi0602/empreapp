@@ -284,9 +284,8 @@ function partner_points_calc(array $p): array {
     foreach ($done as $o) { if ($o['kind'] === 'fund') { $cash += (float)$o['amount']; $off += 10; } elseif ($o['kind'] === 'gadget') $off += 10; else $off += 8; $cohorts[$o['cohort']] = 1; }
     $signed = (bool)partner_signed($pid); $months = 0;
     if ($p['approved_at']) $months = max(0, (int)floor((time() - strtotime($p['approved_at'])) / 2629800));
-    $sg = (bool)partner_signed($pid);
-    $reg = $sg ? (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid]) : 0;
-    $learn = $sg ? (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND (status='Enrolled' OR student_id IS NOT NULL)", [$pid]) : 0;
+    $reg = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid]);
+    $learn = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND (status='Enrolled' OR student_id IS NOT NULL)", [$pid]);
     $bonus = (int)qv("SELECT COALESCE(SUM(points),0) FROM partner_points WHERE partner_id=?", [$pid]);
     $b = [
         'contribution' => $cap((int)floor($cash / 10000), PARTNER_CRITERIA['contribution'][2]),
@@ -336,7 +335,7 @@ function partner_benefit_create(int $pid, array $d, string $by): int {
     $p = q1("SELECT * FROM partners WHERE id=?", [$pid]); if (!$p) return 0;
     $id = run("INSERT INTO partner_benefits(partner_id,kind,title,details,value,status,expires_on,created_by,created_at) VALUES(?,?,?,?,?,'Offered',?,?,?)", [$pid, $d['kind'], $d['title'], $d['details'], $d['value'], $d['expires_on'] ?: null, $by, now()]);
     log_act('partner', $pid, 'Benefit offered: ' . $d['title']);
-    partner_mail($p['email'], 'A partner benefit is waiting for you: ' . $d['title'], 'You have a benefit to claim 🎁', "Empre Technologies has prepared a benefit for {$p['name']}.\n\n{$d['kind']}: {$d['title']}\n" . ($d['details'] ? $d['details'] . "\n" : '') . ($d['expires_on'] ? "\nPlease claim it by " . dt($d['expires_on']) . '.' : "\nPlease claim it from your partner portal."), 'Claim my benefit', site_url('partner-rank'));
+    partner_mail($p['email'], 'A partner benefit is waiting for you: ' . $d['title'], 'You have a benefit to claim 🎁', "Empre Technologies has prepared a benefit for {$p['name']}.\n\n{$d['kind']}: {$d['title']}\n" . ($d['details'] ? $d['details'] . "\n" : '') . (partner_signed($pid) ? '' : "\nNote: you must sign the Partner Agreement in your portal before you can claim it.\n") . ($d['expires_on'] ? "\nPlease claim it by " . dt($d['expires_on']) . '.' : "\nPlease claim it from your partner portal."), 'Claim my benefit', site_url('partner-rank'));
     return $id;
 }
 

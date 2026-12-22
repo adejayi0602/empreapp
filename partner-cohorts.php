@@ -6,7 +6,7 @@ $tile = fn($n, $l) => '<div><b style="font-size:26px;display:block">' . e((strin
 partner_page_start($p, 'partner-cohorts.php');
 ?>
 <h2 class="p-h" style="margin-top:0">All cohorts together</h2>
-<?php if (!$sig): ?><?= partner_locked_panel((int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid])) ?><?php else: ?>
+<?php if (true): ?>
 <div class="sd-card"><div class="sd-stats"><?= $tile($t['registered'], 'Registered through you') . $tile($t['assessed'], 'Took the assessment') . $tile($t['selected'] + $t['enrolled'], 'Selected / enrolled') . $tile($t['enrolled'], 'Now learning') . $tile($pct($t['completion']), 'Assignments done') . $tile($t['avgGrade'] === null ? '–' : $t['avgGrade'] . '%', 'Average grade') ?></div>
 <h2 class="p-h">By cohort</h2>
 <?php if (!$st['cohorts']): ?><div class="sd-card"><p class="muted" style="margin:0">No one has registered through your Fellowship yet. Share your link to get started.</p></div>

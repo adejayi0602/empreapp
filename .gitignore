@@ -10,3 +10,14 @@ __pycache__/
 data/uploads/
 assets/img/seo/
 /[a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9].txt
+
+# The live site runs in the same folder as this repository, so everything it creates must stay out of git
+data/*
+!data/.htaccess
+!data/index.html
+error_log
+**/error_log
+php_errorlog
+.well-known/
+cgi-bin/
+.htpasswd

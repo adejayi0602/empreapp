@@ -132,7 +132,7 @@ function migrate(PDO $pdo): void {
     }
     common_schema($pdo);
     learn_schema($pdo); community_schema($pdo); scholarship_schema($pdo); profile_schema($pdo); engage_schema($pdo);
-    identity_schema($pdo); partners_schema($pdo); identity_backfill($pdo);
+    try { identity_schema($pdo); partners_schema($pdo); identity_backfill($pdo); } catch (Throwable $e) { error_log('partner/identity migration: ' . $e->getMessage()); }   // never take the whole site down
     seo_schema($pdo);
 }
 

@@ -57,7 +57,7 @@ function partner_profile(int $pid): array {
     return $r;
 }
 function partner_slug(string $name): string {
-    $s = strtolower(trim(preg_replace('/[^a-z0-9]+/', '-', strtolower((string)(@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) ?: $name))), '-')); if ($s === '') $s = 'partner';
+    $s = strtolower(trim(preg_replace('/[^a-z0-9]+/', '-', strtolower((string)((function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) : $name) ?: $name))), '-')); if ($s === '') $s = 'partner';
     $s = substr($s, 0, 40); $base = $s; $i = 1;
     while (q1("SELECT 1 FROM partners WHERE slug=?", [$s]) || in_array($s, ['admin', 'partner', 'tutor', 'staffs', 'signin'], true)) $s = $base . '-' . (++$i);
     return $s;

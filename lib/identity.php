@@ -45,7 +45,7 @@ function identity_norm_email(string $e): string {
 }
 function identity_norm_phone(string $p): string { $d = preg_replace('/\D+/', '', $p); return strlen($d) >= 7 ? substr($d, -10) : ''; }
 function identity_name_tokens(string $n): array {
-    $n = mb_strtolower(trim($n)); $n = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $n) ?: $n; $n = preg_replace('/[^a-z ]+/', ' ', $n);
+    $n = mb_strtolower(trim($n)); $n = (function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $n) : $n) ?: $n; $n = preg_replace('/[^a-z ]+/', ' ', $n);
     $skip = ['mr', 'mrs', 'ms', 'miss', 'dr', 'prof', 'engr', 'chief', 'pastor', 'rev', 'alhaji', 'alhaja', 'hon', 'sir', 'madam', 'ltd', 'limited', 'plc', 'the', 'and', 'of', 'foundation', 'fellowship', 'initiative'];
     $t = array_values(array_unique(array_filter(preg_split('/\s+/', $n), fn($w) => strlen($w) >= 3 && !in_array($w, $skip, true)))); sort($t); return $t;
 }

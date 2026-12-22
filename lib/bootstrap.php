@@ -1,11 +1,19 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/guard.php';
+guard_request();   // headers, ban list, rate limit and firewall: first thing on every request
 
 if (session_status() === PHP_SESSION_NONE) {
-    session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => !empty($_SERVER['HTTPS'])]);
+    $__https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    ini_set('session.use_strict_mode', '1'); ini_set('session.use_only_cookies', '1'); ini_set('session.cookie_httponly', '1'); ini_set('session.sid_length', '48');
+    session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $__https]);
     session_name('empre_sid');
     session_start();
+    // sessions end after 2 hours without activity or 12 hours in total
+    $__t = time();
+    if (isset($_SESSION['_seen']) && ($__t - $_SESSION['_seen'] > 7200 || $__t - ($_SESSION['_born'] ?? $__t) > 43200)) { $_SESSION = []; session_regenerate_id(true); }
+    $_SESSION['_seen'] = $__t; $_SESSION['_born'] = $_SESSION['_born'] ?? $__t;
 }
 
 /* ---------------------------------------------------------------- helpers */

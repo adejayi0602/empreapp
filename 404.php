@@ -7,6 +7,7 @@ if ($r = q1("SELECT * FROM seo_redirects WHERE active=1 AND (lower(from_path)=? 
     run("UPDATE seo_redirects SET hits=hits+1 WHERE id=?", [$r['id']]);
     header('Location: ' . $r['to_url'], true, (int)$r['code'] === 302 ? 302 : 301); exit;
 }
+guard_note('not-found', 1, $path);
 seo_log_404((string)($_SERVER['REQUEST_URI'] ?? $path));
 $title = 'Page not found | Empre Technologies'; $desc = 'The page you are looking for does not exist.'; $active = '';
 include __DIR__ . '/inc/head.php'; ?>

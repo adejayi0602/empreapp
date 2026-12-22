@@ -130,6 +130,7 @@ function admin_head(string $title, string $active = ''): void {
     if (can('settings.manage')) $nav['emailset'] = ['email-settings.php', 'Email settings', 0];
     if (can('seo.view')) $nav['seo'] = ['seo.php', 'SEO & Visibility', 0];
     if (can('services.manage')) $nav['services'] = ['services.php', 'Services', 0];
+    if (is_super()) { $__sh = (function_exists('guard_health') ? guard_health() : ['level' => 'ok']); $nav['security'] = ['security.php', '🛡️ Security', in_array($__sh['level'], ['critical', 'high']) ? array_sum(array_intersect_key($__sh['open'] ?? [], ['critical' => 1, 'high' => 1])) : 0]; }
     if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', (int)qv("SELECT COUNT(*) FROM admins WHERE status='pending'")];
     $nav['myprofile'] = ['my-profile.php', 'My profile', 0];
     $nav['mysecurity'] = ['my-security.php', 'Account security', 0];
@@ -148,7 +149,7 @@ function admin_head(string $title, string $active = ''): void {
         ['trophy', 'engage',    'Engagement',  ['challenges', 'badges', 'cm', 'cmmanage', 'weekly', 'prizes']],
         ['check',  'tasks',     'Tasks',       ['tasks']],
         ['globe',  'website',   'Website',     ['services', 'seo', 'appearance']],
-        ['gear',   'system',    'System',      ['maillog', 'emailset', 'staff', 'settings']],
+        ['gear',   'system',    'System',      ['security', 'maillog', 'emailset', 'staff', 'settings']],
         ['user',   'account',   'My account',  ['myprofile', 'mysecurity']],
     ];
     if (!is_super()) { $groups[8][3] = ['services', 'seo']; $groups[10][3][] = 'appearance'; }

@@ -5,11 +5,25 @@ DirectoryIndex index.php index.html
 # (If the site lives in a sub-folder, change /404.php to /your-folder/404.php)
 ErrorDocument 404 /404.php
 
+# Security: no directory listings, no server banner, and nothing that is not meant for visitors
+Options -Indexes
+ServerSignature Off
+<FilesMatch "^(config\.php|build\.py|replace_phone\.py|README\.md|\.cpanel\.yml|guard\.lock)$|\.(sqlite|sqlite3|db|sql|bak|old|orig|swp|log|lock|ini|yml|yaml|py|sh|md|quarantined|inc)$|^\.(?!well-known)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
 # Never serve the code folders directly
-RewriteRule ^(lib|inc|data)(/|$) - [F,L]
+RewriteRule ^(lib|inc|data|cron|\.git)(/|$) - [F,L]
+RewriteRule (^|/)\.(git|svn|env|htpasswd) - [F,L]
 
 # Old .html addresses (bookmarks, Google) forward to the clean addresses.
 RewriteRule ^index\.html$    /        [R=301,L]

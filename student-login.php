@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $a = q1("SELECT * FROM students WHERE lower(email)=lower(?) AND password_hash IS NOT NULL ORDER BY id DESC LIMIT 1", [$email]);
             $hash = $a['password_hash'] ?? '$2y$10$abcdefghijklmnopqrstuuF7wQXn0v3v0m3kE5m6bQ0y1rJzK3gS2';
             if ($a && password_verify($pw, $hash) && $a['status'] !== 'Withdrawn') login_pre_set('students', $a);
-            else { throttle_hit($key); $error = 'We could not sign you in. Check your email and password.'; }
+            else { throttle_hit($key); guard_note('student-login-fail', 2, ''); $error = 'We could not sign you in. Check your email and password.'; }
         }
     }
     if (!$error && login_state('students') === 'done') { $sid = (int)$_SESSION['pre']['id']; unset($_SESSION['pre']); student_login($sid); redirect('student-dash.php'); }

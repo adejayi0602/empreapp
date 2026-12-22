@@ -6,7 +6,7 @@ if (admin_user()) redirect(home_page());
 $err = ''; $info = '';
 function admin_finish_login(int $id): never {
     $u = q1("SELECT * FROM admins WHERE id=?", [$id]);
-    unset($_SESSION['pre']); session_regenerate_id(true);
+    unset($_SESSION['pre']); session_regenerate_id(true); guard_trust_ip();
     $_SESSION['admin'] = ['id' => $u['id'], 'name' => $u['name'], 'email' => $u['email']];
     run("UPDATE admins SET last_login=?, first_login_at=COALESCE(first_login_at, ?) WHERE id=?", [now(), now(), $u['id']]);
     unset($_SESSION['fails']); redirect('index.php');   // index.php forwards each role to its own landing page
@@ -23,15 +23,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $p = login_pre('admins');
         if ($p && login_state('admins') === 'react') { $_SESSION['pre']['react_ok'] = true; run("UPDATE admins SET active=1, self_deactivated=0 WHERE id=? AND status='active'", [(int)$p['id']]); log_act('staff', (int)$p['id'], 'Account reactivated by its owner'); }
     } else {
-        $fails = $_SESSION['fails'] ?? 0;
-        if ($fails >= 5 && time() - ($_SESSION['fail_t'] ?? 0) < 300) $err = 'Too many attempts. Please wait 5 minutes.';
+        $fails = $_SESSION['fails'] ?? 0; $__em = strtolower(line(post('email', 150)));
+        if (($fails >= 5 && time() - ($_SESSION['fail_t'] ?? 0) < 300) || throttled('admlogin:ip:' . client_ip(), 8, 900) || throttled('admlogin:em:' . $__em, 10, 900)) $err = 'Too many attempts. Please wait 15 minutes.';
         else {
-            $u = q1("SELECT * FROM admins WHERE email=?", [strtolower(line(post('email', 150)))]);
+            $u = q1("SELECT * FROM admins WHERE email=?", [$__em]);
             if ($u && password_verify((string)($_POST['password'] ?? ''), $u['password_hash'])) {
                 $why = acct_block_reason('admins', $u);
                 if ($why) $err = $why;
                 else { login_pre_set('admins', $u); }
-            } else { $_SESSION['fails'] = ($fails >= 5 ? 0 : $fails) + 1; $_SESSION['fail_t'] = time(); usleep(600000); $err = 'Incorrect email or password.'; }
+            } else { $_SESSION['fails'] = ($fails >= 5 ? 0 : $fails) + 1; $_SESSION['fail_t'] = time(); throttle_hit('admlogin:ip:' . client_ip()); throttle_hit('admlogin:em:' . $__em); guard_note('admin-login-fail', 4, $__em); usleep(600000); $err = 'Incorrect email or password.'; }
         }
     }
     if (!$err && ($st = login_state('admins')) === 'done') admin_finish_login((int)$_SESSION['pre']['id']);

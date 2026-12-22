@@ -20,7 +20,7 @@ const ROLES = [
 const ROLE_PERMS = [
     'super_admin' => ['*'],
     'manager'     => ['dashboard', 'contacts.view', 'contacts.edit', 'students.view', 'students.create', 'students.edit',
-                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'seo.view', 'seo.pages', 'teach.view', 'assess.manage'],
+                      'courses.view', 'courses.edit', 'billing.view', 'billing.manage', 'docs.view', 'tasks.viewall', 'seo.view', 'seo.pages', 'teach.view', 'assess.manage', 'partners.manage'],
     'billing'     => ['dashboard', 'students.view', 'billing.view', 'billing.manage', 'docs.view'],
     'intake'      => ['students.create'],
     'moderator'   => ['teach.view', 'schedule.manage'],
@@ -104,6 +104,7 @@ function admin_head(string $title, string $active = ''): void {
         $nav['asettings'] = ['assessment-settings.php', 'Intake settings', 0];
         $nav['cohorts'] = ['cohorts.php', '👥 Cohorts', 0];
     }
+    if (can('partners.manage')) $nav['partners'] = ['partners.php', '🤝 Partners', (int)qv("SELECT COUNT(*) FROM partners WHERE status='pending'") + (int)qv("SELECT COUNT(*) FROM partners WHERE disengage_req=1 AND status='approved'")];
     if (teach_level() !== '') {   // Teaching & learning: tutors and moderators live here; admins can reach it too
         $own = teach_level() === 'own';
         $nav['_ht'] = ['', 'Teaching & learning', -1];
@@ -144,7 +145,7 @@ function admin_head(string $title, string $active = ''): void {
         ['mail',   'contacts',  'Contacts',    ['contacts']],
         ['users',  'students',  'Students',    ['students', 'studentnew', 'payq']],
         ['book',   'courses',   'Courses',     ['courses', 'tutors', 'certs']],
-        ['award',  'scholar',   'Scholarship', ['assess', 'tickets', 'qbank', 'asettings', 'cohorts', 'learnsettings']],
+        ['award',  'scholar',   'Scholarship', ['assess', 'tickets', 'qbank', 'asettings', 'cohorts', 'partners', 'learnsettings']],
         ['grad',   'teaching',  'Teaching',    ['teach', 'teachstudents', 'teachsched', 'announce']],
         ['trophy', 'engage',    'Engagement',  ['challenges', 'badges', 'cm', 'cmmanage', 'weekly', 'prizes']],
         ['check',  'tasks',     'Tasks',       ['tasks']],

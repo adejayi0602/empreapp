@@ -1,9 +1,10 @@
 <?php
 require __DIR__ . '/lib/bootstrap.php';
 $title = 'Scholarship Support | Empre Technologies Academy'; $desc = 'Get help with your scholarship application, assessment or enrolment link.'; $active = 'training.php';
-$kinds = ['Assessment problem (retake request)', 'I need a new enrolment link', 'Accessibility or extra time request', 'Technical problem', 'Payment or portal question', 'Something else'];
+$kinds = ['Assessment problem (retake request)', 'I need a new enrolment link', 'Accessibility or extra time request', 'Technical problem', 'Payment or portal question', 'Re-enrolment request', 'Something else'];
 $v = ['name' => '', 'email' => trim((string)($_GET['e'] ?? '')), 'phone' => '', 'code' => strtoupper(preg_replace('/[^A-Za-z0-9-]/', '', (string)($_GET['c'] ?? ''))), 'kind' => (string)($_GET['kind'] ?? ''), 'message' => ''];
-$errors = []; $done = null;
+$errors = []; $done = null; $re = $_SESSION['reenrol'] ?? null;
+if ($re && $v['kind'] === 'Re-enrolment request' && $_SERVER['REQUEST_METHOD'] !== 'POST') { $v['name'] = $re['name']; $v['email'] = $re['email']; $v['phone'] = $re['phone']; }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     foreach (['name', 'email', 'phone', 'code', 'kind'] as $k) $v[$k] = line(post($k, 120));
@@ -18,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$errors) { try {
         throttle_hit('sch_help:' . client_ip());
         $ap = $v['code'] !== '' ? q1("SELECT id,email FROM sch_applicants WHERE code=?", [$v['code']]) : q1("SELECT id FROM sch_applicants WHERE lower(email)=lower(?) ORDER BY id DESC LIMIT 1", [$v['email']]);
-        $code = sch_ticket_create(['applicant_id' => $ap['id'] ?? 0, 'name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone'], 'kind' => $v['kind'], 'message' => $v['message'], 'app_code' => $v['code']]);
+        $code = sch_ticket_create(['applicant_id' => $ap['id'] ?? (($v['kind'] === 'Re-enrolment request' && $re) ? (int)$re['ref'] : 0), 'name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone'], 'kind' => $v['kind'], 'message' => $v['message'], 'app_code' => $v['code']]);
         $done = ['code' => $code, 'email' => $v['email']];
         sch_mail($v['email'], "We received your request ($code)", 'We have your request', "Thank you for contacting Empre Academy. Your reference is $code.\n\nOur support team will reply as soon as someone is online. For a faster response, you can also message us on WhatsApp and quote your reference.", '', '', 'info', 'Support');
     } catch (Throwable $ex) { error_log('help ticket failed: ' . $ex->getMessage()); $errors['form'] = 'Something went wrong, so nothing was sent. Please use the WhatsApp button instead.'; } }

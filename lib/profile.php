@@ -109,7 +109,7 @@ function mfa_make_recovery(): array {   // [plain codes, json of hashes]
     for ($i = 0; $i < 8; $i++) { $c = strtoupper(bin2hex(random_bytes(2)) . '-' . bin2hex(random_bytes(2))); $plain[] = $c; $hash[] = hash('sha256', $c); }
     return [$plain, json_encode($hash)];
 }
-function mfa_table(string $t): string { return $t === 'admins' ? 'admins' : 'students'; }
+function mfa_table(string $t): string { return in_array($t, ['admins', 'partners'], true) ? $t : 'students'; }
 /** Checks an authenticator code or a one-time recovery code for this account. */
 function mfa_check(string $table, int $id, string $input): bool {
     $table = mfa_table($table); $u = q1("SELECT totp_secret,totp_last,recovery_codes FROM $table WHERE id=?", [$id]); if (!$u || !$u['totp_secret']) return false;
@@ -490,6 +490,7 @@ function admin_gateway_page(): void {
 <div class="gw-grid">
 <div class="gw-card"><div class="ic">🔑</div><h2>Existing staff</h2><p>Sign in to your Empre dashboard. Approved tutors sign in here too.</p><a class="btn" href="login.php">Log in</a></div>
 <div class="gw-card"><div class="ic">🎓</div><h2>Become a tutor</h2><p>New here? Sign up, choose the courses you would like to teach, and we will approve your account.</p><a class="btn ghost" href="../tutor-signup.php">Sign up as a tutor</a></div></div>
+<p class="muted" style="text-align:center;margin-top:16px">Funding or referring scholars? <a href="../partner.php"><b>Partner portal</b></a> · Student? <a href="../student-login.php"><b>Student sign in</b></a> · Not sure? <a href="../signin.php"><b>Choose your path</b></a></p>
 <div class="gw-mfa">🔐 <b>MFA is important.</b> Two-step sign-in keeps your account and your students' data safe. Staff and tutors can switch it on in <b>Account security</b>. If you skip it, it becomes <b>required <?= MFA_GRACE_DAYS ?> days after your first sign-in</b>.</div></div></body></html><?php
 }
 /** A reminder strip on every admin page for tutors who have not switched MFA on yet. */

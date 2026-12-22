@@ -3,6 +3,7 @@ require __DIR__ . '/lib/bootstrap.php';
 $title = 'Apply for the Empre Scholarship | Empre Technologies Academy'; $desc = 'Apply for the fully funded Empre Technologies Academy scholarship, then take a short assessment.'; $active = 'training.php';
 $courses = array_values(array_filter(active_courses(), fn($c) => course_route($c) === 'scholarship')); $pre = course_by_slug((string)($_GET['c'] ?? ''));
 if ($pre && course_route($pre) !== 'scholarship') $pre = null;   // a course that is not on the scholarship is enrolled normally from its own page
+$fp = partner_for_link((string)($_GET['fellow'] ?? ($_POST['fellow'] ?? ($_COOKIE['emp_fellow'] ?? '')))); $blocked = false;
 $errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => '', 'referred' => '', 'referrer_name' => ''];
 $win = sch_window(); $accepting = in_array($win['state'], ['open', 'late'], true) && (bool)$courses;
 if (!$courses && in_array($win['state'], ['open', 'late', 'before'], true)) $win = ['state' => 'off', 'msg' => 'No course is open for scholarship applications right now. Please check back soon, or enrol directly in a course.'];
@@ -10,6 +11,7 @@ if (!$courses && in_array($win['state'], ['open', 'late', 'before'], true)) $win
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     foreach ($v as $k => $_) $v[$k] = line(post($k, 120));
+    if ($fp) { $v['referred'] = 'yes'; $v['referrer_name'] = $fp['fellowship_name']; }   // arrived through a partner's Fellowship link
     if (post('hp_extra_notes') !== '') $errors['form'] = 'We could not submit this form. If your browser filled in a hidden field, please refresh the page and try again.';
     elseif (time() - (int)post('_ts', 12) < 3) $errors['form'] = 'That was very quick. Please check your details and press the button again.';
     if (!$accepting) $errors['form'] = $win['msg'];
@@ -37,9 +39,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     }
-    if (!$errors) { try {
+    if (!$errors) {   // one person, one registration (see lib/identity.php)
+        $idn = identity_check('scholar', ['name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone']]);
+        if ($idn['verdict'] === 'block') {
+            $blocked = true; throttle_hit('sch_apply:' . client_ip()); guard_note('identity-duplicate', 1, '');
+            $_SESSION['reenrol'] = ['ref' => (int)$idn['ref'], 'name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone']];
+            log_act('scholarship', (int)$idn['ref'], 'Duplicate registration blocked (' . identity_signal_text($idn['signals']) . ')');
+        }
+    }
+    if (!$errors && !$blocked) { try {
         throttle_hit('sch_apply:' . client_ip());
         $r = sch_create_applicant($v, $win['state'] === 'late');
+        identity_record('scholar', (int)$r['id'], ['name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone']], (int)$idn['log']);
+        if ($fp) run("UPDATE sch_applicants SET partner_id=? WHERE id=?", [(int)$fp['id'], (int)$r['id']]);
+        if ($idn['verdict'] === 'review') run("UPDATE sch_applicants SET id_flag=? WHERE id=?", ['Possible duplicate of application #' . $idn['ref'] . ': ' . identity_signal_text($idn['signals']), (int)$r['id']]);
         $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$r['id']]);
         sch_send_assess_link($a);
         send_mail(NOTIFY_EMAIL, 'New scholarship application ' . $r['code'] . ' - ' . $course['title'], "New scholarship application (assessment stage)\n\nApplication no.: {$r['code']}\nName: {$v['name']}\nCourse: {$course['title']}\nEmail: {$v['email']}\nPhone: {$v['phone']}" . ($win['state'] === 'late' ? "\nLate registration: yes" : ''), $v['email']);
@@ -62,17 +75,19 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
     <h3>Scholarship application</h3>
     <p>All fields are required. An application fee applies once you are selected, and tuition is waived for all courses.</p>
     <?php if (isset($errors['form'])): ?><div class="alert fail"><?= e($errors['form']) ?></div><?php endif; ?>
+    <?php if ($blocked): ?><div class="alert warn"><b>We could not complete this registration.</b> Our records show that you have already registered for the scholarship, so we cannot create a second registration. If you started before, please use the link in your email to continue. If you failed the assessment and want to enrol again, or you think this is a mistake, please <a href="scholarship-help.php?kind=<?= urlencode('Re-enrolment request') ?>&amp;e=<?= urlencode($v['email']) ?>"><b>create a support request</b></a> asking for re-enrolment and tell us why. Our team will review it, and if we reconsider, we will email you a link to retake the assessment.</div><?php endif; ?>
+    <?php if ($fp && !$blocked): ?><div class="alert ok" style="display:flex;gap:10px;align-items:center">🤝 <span>You are applying through <b><?= e($fp['fellowship_name']) ?></b>.</span></div><?php endif; ?>
     <?php if (!$accepting): ?><div class="alert warn"><b><?= $win['state'] === 'before' ? 'Not open yet.' : 'Applications are not open.' ?></b> <?= e($win['msg']) ?><?= ($win['state'] === 'off' || ($win['state'] === 'closed' && sch('fallback') !== 'closed')) ? ' You can still <a href="training.php"><b>enrol directly in a course</b></a>.' : '' ?></div>
     <?php elseif ($win['state'] === 'late'): ?><div class="alert warn"><b>Late registration.</b> <?= e($win['msg']) ?></div><?php endif; ?>
     <?php if ($accepting): ?>
     <form method="post" action="scholarship-apply.php<?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>
-      <?= csrf_field() ?>
-      <div class="field"><label>Were you referred by someone?</label>
+      <?= csrf_field() ?><?= $fp ? '<input type="hidden" name="fellow" value="' . e($fp['slug']) . '">' : '' ?>
+      <?php if (!$fp): ?><div class="field"><label>Were you referred by someone?</label>
         <div class="radio-row" style="display:flex;gap:18px;flex-wrap:wrap;margin:4px 0">
           <label><input type="radio" name="referred" value="yes" <?= $v['referred'] === 'yes' ? 'checked' : '' ?> required> Yes</label>
           <label><input type="radio" name="referred" value="no" <?= $v['referred'] === 'no' ? 'checked' : '' ?>> No</label></div><?= $err('referred') ?></div>
       <div class="field" id="refWrap" style="<?= $v['referred'] === 'yes' ? '' : 'display:none' ?>"><label for="referrer_name">Name of the person who referred you</label><input id="referrer_name" name="referrer_name" value="<?= e($v['referrer_name']) ?>" maxlength="120" placeholder="Their full name" autocomplete="off"><?= $err('referrer_name') ?></div>
-      <script>(function(){var w=document.getElementById('refWrap'),i=document.getElementById('referrer_name');document.querySelectorAll('input[name=referred]').forEach(function(r){r.addEventListener('change',function(){var y=r.value==='yes'&&r.checked;if(r.checked){w.style.display=y?'':'none';if(y)i.focus()}})})})();</script>
+      <script>(function(){var w=document.getElementById('refWrap'),i=document.getElementById('referrer_name');document.querySelectorAll('input[name=referred]').forEach(function(r){r.addEventListener('change',function(){var y=r.value==='yes'&&r.checked;if(r.checked){w.style.display=y?'':'none';if(y)i.focus()}})})})();</script><?php endif; ?>
       <div class="field"><label for="course_id">Course you want to study</label>
         <select id="course_id" name="course_id" required><option value="">Select a course</option>
           <?php foreach ($courses as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (string)$c['id'] === $v['course_id'] ? 'selected' : '' ?>><?= e($c['title']) ?></option><?php endforeach; ?>

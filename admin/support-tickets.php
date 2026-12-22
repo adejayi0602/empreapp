@@ -13,6 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             sch_mail($t['email'], 'Re: your scholarship request ' . $t['code'], 'A reply from Empre Academy', $msg . "\n\nReference: {$t['code']}", '', '', 'info', 'Support'); flash('Reply emailed to ' . $t['email'] . '.'); }
     }
     elseif ($act === 'reopen' && $ap) { sch_reopen((int)$ap['id'], $me['name']); run("UPDATE sch_tickets SET status='Resolved', reply=reply || char(10) || ? , updated_at=? WHERE id=?", [dt(now(), 'j M g:ia') . ' ' . $me['name'] . ': assessment reopened', now(), $id]); flash('Assessment reopened. The applicant was emailed a fresh link.'); }
+    elseif ($act === 'reenrol' && $ap) {   // reconsidered: the person may retake the assessment, the new link goes to the address they wrote from
+        if (strtolower($ap['email']) !== strtolower($t['email'])) { run("UPDATE sch_applicants SET email=?, notes=notes || char(10) || ?, updated_at=? WHERE id=?", [$t['email'], dt(now(), 'j M Y') . ': e-mail changed from ' . $ap['email'] . ' after re-enrolment request ' . $t['code'], now(), (int)$ap['id']]); }
+        sch_reopen((int)$ap['id'], $me['name']); run("UPDATE sch_tickets SET status='Resolved', reply=reply || char(10) || ? , updated_at=? WHERE id=?", [dt(now(), 'j M g:ia') . ' ' . $me['name'] . ': re-enrolment approved, assessment link emailed', now(), $id]); flash('Re-enrolment approved. The person was emailed a link to retake the assessment.');
+    }
     elseif ($act === 'newlink' && $ap && $ap['score'] !== null) { sch_invite((int)$ap['id'], $me['name']); run("UPDATE sch_tickets SET status='Resolved', reply=reply || char(10) || ? , updated_at=? WHERE id=?", [dt(now(), 'j M g:ia') . ' ' . $me['name'] . ': new enrol link sent', now(), $id]); flash('A new enrol link was emailed.'); }
     elseif ($act === 'newlink') flash('This request is not linked to a scored applicant.', 'fail');
     redirect('support-tickets.php?id=' . $id);
@@ -33,6 +37,7 @@ if ($t): $names = array_column($staff, 'name', 'id'); ?>
 <?php if ((int)$t['assigned_to'] !== (int)$me['id']): ?><button class="btn sm ghost" name="assigned_to" value="<?= (int)$me['id'] ?>">Take it myself</button><?php endif; ?></form>
 <?php if ($t['assigned_to']): ?><p class="muted small" style="margin-top:-4px">Assigned to <b><?= e($names[$t['assigned_to']] ?? 'staff') ?></b></p><?php endif; ?>
 <?php if ($t['aid']): ?><form method="post" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $t['id'] ?>">
+<?php if ($t['kind'] === 'Re-enrolment request'): ?><button class="btn" name="action" value="reenrol" onclick="return confirm('Approve re-enrolment and email a link to retake the assessment?')">✅ Approve re-enrolment (email assessment link)</button><?php endif; ?>
 <button class="btn" name="action" value="reopen" onclick="return confirm('Void this applicant\'s attempt and open the assessment again?')">🔄 Reopen assessment</button>
 <button class="btn ghost" name="action" value="newlink" <?= $t['app_score'] !== null ? '' : 'disabled' ?> onclick="return confirm('Email a new enrol link?')">🔗 Send new enrol link</button></form><?php endif; ?>
 <form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $t['id'] ?>"><input type="hidden" name="action" value="reply"><div class="f"><label>Reply by email</label><textarea name="reply" style="min-height:110px" placeholder="Your reply is emailed to <?= e($t['email']) ?>"></textarea></div>

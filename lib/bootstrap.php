@@ -132,6 +132,7 @@ function migrate(PDO $pdo): void {
     }
     common_schema($pdo);
     learn_schema($pdo); community_schema($pdo); scholarship_schema($pdo); profile_schema($pdo); engage_schema($pdo);
+    identity_schema($pdo); partners_schema($pdo); identity_backfill($pdo);
     seo_schema($pdo);
 }
 
@@ -280,6 +281,8 @@ require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/scholarship.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/engage.php';
+require_once __DIR__ . '/identity.php';
+require_once __DIR__ . '/partners.php';
 require_once __DIR__ . '/appearance.php';
 require_once __DIR__ . '/seo.php';
 seo_boot();

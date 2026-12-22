@@ -40,6 +40,8 @@ RewriteCond %{REQUEST_METHOD} ^(GET|HEAD)$
 RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s/(.+?)\.php[\s?] [NC]
 RewriteRule ^(.+)\.php$ /%1 [R=301,L,NE]
 # 2) The clean address quietly runs the matching .php file.
+RewriteRule ^fellowship/([A-Za-z0-9-]+)/?$ fellowship.php?p=$1 [L,QSA]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_FILENAME}.php -f

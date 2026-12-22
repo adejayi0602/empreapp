@@ -25,7 +25,7 @@ const SEO_DEFAULTS = [
     's_facebook' => '', 's_x' => '', 's_youtube' => '', 's_tiktok' => '', 's_whatsapp' => '', 's_other' => '',
 ];
 /** Key => [label, noindex?] pages that are never offered to search engines. */
-const SEO_PRIVATE_SCRIPTS = ['assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'enroll.php', 'enrol-direct.php', 'enroll-success.php', 'student-login.php', 'student-forgot.php', 'student-reset.php', 'tutor-signup.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
+const SEO_PRIVATE_SCRIPTS = ['assessment.php', 'scholarship-applied.php', 'scholarship-help.php', 'enroll.php', 'enrol-direct.php', 'enroll-success.php', 'student-login.php', 'student-forgot.php', 'student-reset.php', 'tutor-signup.php', 'fellowship.php', 'partner.php', 'partner-dash.php', 'partner-profile.php', 'partner-offerings.php', 'partner-agreement.php', 'partner-logout.php', 'signin.php', 'tutor.php', 'staffs.php', 'student-welcome.php', 'community.php', 'student-dash.php', 'student-work.php', 'student-courses.php', 'student-profile.php', 'student-cert.php', 'student-file.php', 'student-logout.php', 'verify.php', 'send-mail.php', '404.php'];
 const SEO_STATIC_PAGES = [
     'index.php'    => ['Home', 'index.php'],
     'about.php'    => ['About Us', 'about.php'],
@@ -104,6 +104,7 @@ function seo_meta_attr(string $v): string { return e(trim(preg_replace('/\s+/', 
 function seo_img_url(string $p): string { return $p === '' ? '' : seo_abs($p); }
 
 function seo_head(string $title, string $desc, string $active = ''): void {
+    if (!empty($GLOBALS['head_base'])) echo '<base href="' . e(rtrim(site_url(''), '/') . '/') . '">' . "\n";   // pages served from a sub-path (e.g. /fellowship/name) keep working relative links
     [$key, $path] = seo_current();
     $row = seo_row($key);
     $is404 = http_response_code() === 404;

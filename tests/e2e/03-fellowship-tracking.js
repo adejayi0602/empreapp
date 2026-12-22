@@ -3,7 +3,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1;}
 (async()=>{
  const br=await chromium.launch(); const blk=r=>r.request().url().startsWith(B)?r.continue():r.abort();
  const c=await br.newContext(); await c.route('**/*',blk); const s=await c.newPage();
- await s.goto(B+'/f/bright-future',{waitUntil:'domcontentloaded'}); ok(/scholarship-apply/.test(s.url())&&s.url().includes('fellow='),'link redirects to scholarship signup: '+s.url());
+ await s.goto(B+'/f/bright-future',{waitUntil:'domcontentloaded'}); ok(/training\/apply-scholarship/.test(s.url())&&s.url().includes('fellow='),'link redirects to scholarship signup: '+s.url());
  const t=await s.textContent('body'); ok(t.includes('Referred by Partner ID')&&!t.includes('Were you referred')&&!t.includes('Bright Future Foundation')&&(await s.$eval('#pid',e=>e.readOnly&&e.disabled)),'banner shown, referral question gone');
  await s.selectOption('#course_id',{index:1}); await s.fill('#name','Kemi Adeyemi Bello'); await s.fill('#age','25'); await s.selectOption('#sex',{index:1}); await s.fill('#location','Akure'); await s.fill('#email','kemi@x.com'); await s.fill('#phone','08012345678');
  await s.check('input[name=laptop]'); await s.check('input[name=internet]'); await s.check('input[name=consent]'); await s.waitForTimeout(3300); await s.click('button:has-text("Submit and start")'); await s.waitForLoadState('domcontentloaded'); ok(/assessment/.test(s.url()),'applied');

@@ -9,6 +9,7 @@ if (in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true) && preg_match('#
     header('Location: ' . ($to === '' ? '/' : $to) . ($qs !== '' ? '?' . $qs : ''), true, 301); exit;
 }
 if (preg_match('#^/(?:f|fellowship)/([A-Za-z0-9-]+)/?$#', $p, $fm)) { $_GET['p'] = $fm[1]; $f = $root . '/fellowship.php'; $p = '/fellowship.php'; }
+if (preg_match('#^/training/apply-scholarship/?$#', $p)) { $f = $root . '/scholarship-apply.php'; $p = '/scholarship-apply.php'; }
 if ($p !== '/' && is_file($f) && !preg_match('/\.php$/', $p)) return false;
 if (!is_file($f) && !is_dir($f) && is_file($f . '.php')) $f .= '.php';
 if (is_dir($f)) $f = rtrim($f, '/') . '/index.php';

@@ -5,6 +5,10 @@ $courses = array_values(array_filter(active_courses(), fn($c) => course_route($c
 if ($pre && course_route($pre) !== 'scholarship') $pre = null;   // a course that is not on the scholarship is enrolled normally from its own page
 $fp = partner_for_link((string)($_GET['fellow'] ?? ($_POST['fellow'] ?? ($_COOKIE['emp_fellow'] ?? '')))); $blocked = false;
 $errors = []; $v = ['name' => '', 'age' => '', 'sex' => '', 'location' => '', 'course_id' => $pre ? (string)$pre['id'] : '', 'email' => '', 'phone' => '', 'referred' => 'no', 'referrer_name' => ''];
+// Opened at /training/apply-scholarship: keep links relative to the site root and tell search engines this is the address.
+$own = (bool)preg_match('~^/training/apply-scholarship/?$~', (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH));
+if ($own) { $GLOBALS['head_base'] = true; $GLOBALS['canon_path'] = 'training/apply-scholarship'; }
+$self = $own ? '/training/apply-scholarship' : 'scholarship-apply.php';
 $win = sch_window(); $accepting = in_array($win['state'], ['open', 'late'], true) && (bool)$courses;
 if (!$courses && in_array($win['state'], ['open', 'late', 'before'], true)) $win = ['state' => 'off', 'msg' => 'No course is open for scholarship applications right now. Please check back soon, or enrol directly in a course.'];
 
@@ -33,7 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($ex = q1("SELECT * FROM sch_applicants WHERE lower(email)=lower(?) ORDER BY id DESC LIMIT 1", [$v['email']])) {
             if (!$errors) {   // already applied: send the same private link again instead of creating a second application
                 sch_send_assess_link($ex); $_SESSION['sch_resent'] = $ex['email'];
-                redirect('scholarship-applied.php');
+                redirect('/scholarship-applied.php');
             }
         }
     }
@@ -54,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$r['id']]);
         sch_send_assess_link($a);
         send_mail(NOTIFY_EMAIL, 'New scholarship application ' . $r['code'] . ' - ' . $course['title'], "New scholarship application (assessment stage)\n\nApplication no.: {$r['code']}\nName: {$v['name']}\nCourse: {$course['title']}\nEmail: {$v['email']}\nPhone: {$v['phone']}" . ($win['state'] === 'late' ? "\nLate registration: yes" : ''), $v['email']);
-        redirect('assessment.php?k=' . $r['akey']);
+        redirect('/assessment.php?k=' . $r['akey']);
     } catch (Throwable $ex) {
         error_log('scholarship apply failed: ' . $ex->getMessage());
         try { log_act('error', 0, 'Scholarship application failed: ' . substr($ex->getMessage(), 0, 180)); } catch (Throwable $e2) {}
@@ -78,7 +82,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
     <?php if (!$accepting): ?><div class="alert warn"><b><?= $win['state'] === 'before' ? 'Not open yet.' : 'Applications are not open.' ?></b> <?= e($win['msg']) ?><?= ($win['state'] === 'off' || ($win['state'] === 'closed' && sch('fallback') !== 'closed')) ? ' You can still <a href="training.php"><b>enrol directly in a course</b></a>.' : '' ?></div>
     <?php elseif ($win['state'] === 'late'): ?><div class="alert warn"><b>Late registration.</b> <?= e($win['msg']) ?></div><?php endif; ?>
     <?php if ($accepting): ?>
-    <form method="post" action="scholarship-apply.php<?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>
+    <form method="post" action="<?= e($self) ?><?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>
       <?= csrf_field() ?><?= $fp ? '<input type="hidden" name="fellow" value="' . e($fp['slug']) . '"><div class="field"><label for="pid">Referred by Partner ID</label><input id="pid" value="' . e($fp['code']) . '" readonly disabled style="font-weight:700;background:#f4f0ec"></div>' : '' ?>
 
       <div class="field"><label for="course_id">Course you want to study</label>

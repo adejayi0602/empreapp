@@ -43,7 +43,7 @@ const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1;}
  await pg.screenshot({path:'/tmp/empre-p5.png',fullPage:true});
  // fellowship link + apply (scholar)
  const sc=await br.newContext(); await sc.route('**/*',blk); const s=await sc.newPage();
- await s.goto(B+'/f/bright-future'); ok((await s.textContent('body')).includes('Bright Future Foundation Fellowship')||/scholarship-apply/.test(s.url()),'fellowship page');
+ await s.goto(B+'/f/bright-future'); ok((await s.textContent('body')).includes('Bright Future Foundation Fellowship')||/apply-scholarship/.test(s.url()),'fellowship page');
  await s.screenshot({path:'/tmp/empre-f1.png'});
  await s.goto(B+'/scholarship-apply.php?fellow=bright-future'); ok((await s.textContent('body')).includes('referred by an Empre partner'),'apply banner');
  console.log('errs',errs); await br.close();

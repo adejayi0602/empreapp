@@ -106,6 +106,7 @@ function seo_img_url(string $p): string { return $p === '' ? '' : seo_abs($p); }
 function seo_head(string $title, string $desc, string $active = ''): void {
     if (!empty($GLOBALS['head_base'])) echo '<base href="' . e(rtrim(site_url(''), '/') . '/') . '">' . "\n";   // pages served from a sub-path (e.g. /fellowship/name) keep working relative links
     [$key, $path] = seo_current();
+    if (!empty($GLOBALS['canon_path'])) $path = (string)$GLOBALS['canon_path'];   // a page with its own clean address (e.g. /training/apply-scholarship)
     $row = seo_row($key);
     $is404 = http_response_code() === 404;
     $private = in_array(seo_script(), SEO_PRIVATE_SCRIPTS, true);

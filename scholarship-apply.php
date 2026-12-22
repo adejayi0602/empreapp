@@ -74,12 +74,12 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
     <p>All fields are required. An application fee applies once you are selected, and tuition is waived for all courses.</p>
     <?php if (isset($errors['form'])): ?><div class="alert fail"><?= e($errors['form']) ?></div><?php endif; ?>
     <?php if ($blocked): ?><div class="alert warn"><b>We could not complete this registration.</b> Our records show that you have already registered for the scholarship, so we cannot create a second registration. If you started before, please use the link in your email to continue. If you failed the assessment and want to enrol again, or you think this is a mistake, please <a href="scholarship-help.php?kind=<?= urlencode('Re-enrolment request') ?>&amp;e=<?= urlencode($v['email']) ?>"><b>create a support request</b></a> asking for re-enrolment and tell us why. Our team will review it, and if we reconsider, we will email you a link to retake the assessment.</div><?php endif; ?>
-    <?php if ($fp && !$blocked): ?><div class="alert ok" style="display:flex;gap:10px;align-items:center">🤝 <span>You are applying through <b><?= e($fp['fellowship_name']) ?></b>.</span></div><?php endif; ?>
+    <?php if ($fp && !$blocked): ?><div class="alert ok">🤝 You were referred by an Empre partner. Your application will be linked to this Partner ID.</div><?php endif; ?>
     <?php if (!$accepting): ?><div class="alert warn"><b><?= $win['state'] === 'before' ? 'Not open yet.' : 'Applications are not open.' ?></b> <?= e($win['msg']) ?><?= ($win['state'] === 'off' || ($win['state'] === 'closed' && sch('fallback') !== 'closed')) ? ' You can still <a href="training.php"><b>enrol directly in a course</b></a>.' : '' ?></div>
     <?php elseif ($win['state'] === 'late'): ?><div class="alert warn"><b>Late registration.</b> <?= e($win['msg']) ?></div><?php endif; ?>
     <?php if ($accepting): ?>
     <form method="post" action="scholarship-apply.php<?= $pre ? '?c=' . e($pre['slug']) : '' ?>" novalidate>
-      <?= csrf_field() ?><?= $fp ? '<input type="hidden" name="fellow" value="' . e($fp['slug']) . '">' : '' ?>
+      <?= csrf_field() ?><?= $fp ? '<input type="hidden" name="fellow" value="' . e($fp['slug']) . '"><div class="field"><label for="pid">Referred by Partner ID</label><input id="pid" value="' . e($fp['code']) . '" readonly disabled style="font-weight:700;background:#f4f0ec"></div>' : '' ?>
 
       <div class="field"><label for="course_id">Course you want to study</label>
         <select id="course_id" name="course_id" required><option value="">Select a course</option>
@@ -99,7 +99,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
         <label><input type="checkbox" name="laptop" value="1" <?= post('laptop') === '1' ? 'checked' : '' ?>> I have a working laptop or computer for the classes</label><?= $err('laptop') ?>
         <label><input type="checkbox" name="internet" value="1" <?= post('internet') === '1' ? 'checked' : '' ?>> I have reliable internet access for live online classes</label><?= $err('internet') ?>
         <label><input type="checkbox" name="consent" value="1" <?= post('consent') === '1' ? 'checked' : '' ?>> I have read the <a href="scholarship-terms.php" target="_blank" rel="noopener">scholarship terms and privacy notice</a>. I confirm my details are true, and I agree that Empre Technologies Limited may use them to run the scholarship.</label><?= $err('consent') ?>
-        <?php if ($fp): ?><small>Because you are applying through <?= e($fp['fellowship_name']) ?>, they will see your name and the date you applied. They never see your contact details.</small><?php endif; ?>
+        <?php if ($fp): ?><small>Because you were referred by Partner <?= e($fp['code']) ?>, that partner will see your name, the date you applied and how far your application has got. They never see your contact details.</small><?php endif; ?>
         <small>Classes are live and online. We confirm this before enrolment.</small></div>
       <div class="hp" aria-hidden="true"><label>Leave empty <input type="text" name="hp_extra_notes" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label></div>
       <input type="hidden" name="_ts" value="<?= time() ?>">

@@ -7,7 +7,7 @@
  *  - offerings (fund / refer / gadgets) and a signed Partner Agreement
  * ===================================================================== */
 const PARTNER_TYPES = ['edu_program' => 'Edu Program Partner'];   // add more programme types here later
-const PARTNER_AGR_VERSION = 'Scholarship Partnership Agreement, Cohort 1, 2027 (v2)';
+const PARTNER_AGR_VERSION = 'Scholarship Partnership Agreement, Cohort 1, 2027 (v3)';
 const PARTNER_GADGETS = ['Laptop', 'Tablet', 'Internet device (MiFi / router)', 'Data or airtime bundle', 'Notepad and stationery', 'Power bank', 'Headset', 'Others'];
 const PARTNER_OFFER = ['fund' => 'Fund the Cohort', 'refer' => 'Refer Scholars', 'gadget' => 'Supply Study Gadget'];
 const PARTNER_STATUS = ['pending' => 'Pending approval', 'approved' => 'Approved', 'suspended' => 'Suspended', 'disengaged' => 'Disengaged', 'terminated' => 'Agreement ended'];
@@ -68,11 +68,12 @@ function partner_profile(int $pid): array {
 }
 function partner_slug(string $name): string {
     $s = strtolower(trim(preg_replace('/[^a-z0-9]+/', '-', strtolower((string)((function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $name) : $name) ?: $name))), '-')); if ($s === '') $s = 'partner';
-    $s = substr($s, 0, 40); $base = $s; $i = 1;
+    if (strlen($s) > 20) { $cut = substr($s, 0, 20); $s = (($k = strrpos($cut, '-')) !== false && $k >= 6) ? substr($cut, 0, $k) : $cut; }
+    $base = $s; $i = 1;
     while (q1("SELECT 1 FROM partners WHERE slug=?", [$s]) || in_array($s, ['admin', 'partner', 'tutor', 'staffs', 'signin'], true)) $s = $base . '-' . (++$i);
     return $s;
 }
-function partner_fellowship_url(array $p): string { return site_url('fellowship/' . $p['slug']); }
+function partner_fellowship_url(array $p): string { return site_url('f/' . $p['slug']); }   // short link; /fellowship/<name> keeps working
 function partner_signed(int $pid): ?array { return q1("SELECT * FROM partner_agreements WHERE partner_id=? AND voided_at IS NULL ORDER BY id DESC LIMIT 1", [$pid]); }
 function partner_can_edit(array $p): bool { return !$p['disengage_req'] && in_array($p['status'], ['pending', 'approved'], true) && !partner_viewas(); }
 
@@ -162,7 +163,7 @@ const PARTNER_AGR_SECTIONS = [
     ['4. Empre’s Commitments', ['#Deliver the training to a high standard of quality, with live classes, graded work and certification.', '#Show the Partner’s name on certificates as “In collaboration with (Partner)”.', '#Give preference to applicants from the Partner who meet the requirements and pass the assessment.', '#Give the Partner a short report after the cohort on enrolment and completion, and on how the contribution was used.']],
     ['5. Selection and Independence', ['Admission is by assessment and review, including confirmation that each applicant has a working laptop and internet access. Preference for the Partner’s applicants does not guarantee admission. Empre makes the final selection. Completing the course does not guarantee a job.']],
     ['6. Name, Logo and Publicity', ['Each party may use the other’s name and logo only for this scholarship, and only in materials the other has approved in writing. Either party may withdraw this permission by written notice, and will stop new use within 7 days.']],
-    ['7. Personal Data', ['Empre handles applicant data under the Nigeria Data Protection Act 2023. Empre will not give the Partner any applicant’s contact details. For people who apply through the Partner’s Fellowship link, the Partner will see only the applicant’s name and the date of application, together with summary figures. Any other personal details are shared only if the applicant agrees in writing.']],
+    ['7. Personal Data', ['Empre handles applicant data under the Nigeria Data Protection Act 2023. Empre will not give the Partner any applicant’s contact details. For people who apply through the Partner’s Fellowship link, the Partner will see only the applicant’s name, the date of application and the stage the application has reached (for example assessment taken, invited or enrolled), together with summary figures. Any other personal details are shared only if the applicant agrees in writing.']],
     ['8. Confidentiality and Relationship', ['Each party will keep the other’s non-public information confidential. This agreement creates a collaboration only. It does not create a joint venture, agency or employment, and neither party may bind the other.']],
     ['9. Term and Ending the Agreement', ['This agreement starts when both parties sign and runs until the end of Cohort 1 classes. Either party may end it with 14 days’ written notice. Amounts already used to deliver the programme are not refundable. Any unspent balance will be applied to the next cohort or returned, as the parties agree in writing.']],
     ['10. General', ['This is the whole agreement on this subject. Changes must be in writing and signed by both parties. It is governed by the laws of the Federal Republic of Nigeria. The parties will first try to settle any dispute by discussion, then by mediation, before going to court.']],
@@ -222,7 +223,7 @@ function partner_css(): string {
     return '<style>.p-rank{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12.5px;font-weight:800;background:#fff;color:var(--rc,#6c6663);border:1.5px solid var(--rc,#6c6663)}'
       . '.p-cover{background:linear-gradient(135deg,#373434,#4a4545 60%,#F77F00);border-radius:22px;color:#fff;padding:30px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}.p-cover .sd-av{border:4px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}.p-cover h2{color:#fff;margin:0 0 6px;font-size:28px}.p-cover p{margin:4px 0;color:#f3efeb}.p-cover .p-rank{background:#fff}'
       . '.p-ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.p-step{border:2px solid var(--line,#e7e1da);border-radius:16px;padding:14px;text-align:center;background:#fff}.p-step.on{border-color:var(--rc);box-shadow:0 0 0 3px color-mix(in srgb,var(--rc) 20%,transparent)}.p-step.done{background:#faf8f5}.p-step b{display:block;font-size:20px}.p-step .e{font-size:30px}'
-      . '.p-pt{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.p-pt:last-child{border:0}@media(max-width:640px){.p-ladder{grid-template-columns:repeat(2,1fr)}}</style>';
+      . '.p-app{padding:14px 0;border-bottom:1px solid #eee}.p-app:last-child{border:0}.p-app-h{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.p-steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px}.p-st{text-align:center;font-size:12.5px;color:#8a8480}.p-st i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;margin:0 auto 4px;background:#efe9e2;font-style:normal;font-weight:700;color:#8a8480}.p-st.done i{background:#2B9348;color:#fff}.p-st.done{color:#2B9348;font-weight:600}.p-st.cur i{box-shadow:0 0 0 4px rgba(43,147,72,.2)}.p-pt{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.p-pt:last-child{border:0}@media(max-width:640px){.p-ladder{grid-template-columns:repeat(2,1fr)}}</style>';
 }
 function partner_page_start(array $p, string $active): void {
     if ($p['status'] === 'approved' && !partner_viewas()) { $c = partner_rank_refresh((int)$p['id']); if ($c) $p = q1("SELECT * FROM partners WHERE id=?", [(int)$p['id']]) ?: $p; }
@@ -232,11 +233,11 @@ function partner_page_start(array $p, string $active): void {
 }
 function partner_page_end(): void { echo '</div></section>'; include __DIR__ . '/../inc/foot.php'; }
 
-/** The partner behind a Fellowship link, only while they are approved and have signed the agreement. */
+/** The partner behind a Fellowship link, while the partner is approved. */
 function partner_for_link(string $slug): ?array {
     $slug = strtolower(preg_replace('/[^a-z0-9-]/', '', $slug)); if ($slug === '') return null;
     $p = q1("SELECT * FROM partners WHERE slug=? AND status='approved'", [$slug]);
-    return ($p && partner_signed((int)$p['id'])) ? $p : null;
+    return $p ?: null;
 }
 
 /* =====================================================================
@@ -337,4 +338,14 @@ function partner_log_visit(int $pid): void {
     $ua = (string)($_SERVER['HTTP_USER_AGENT'] ?? ''); if ($ua === '' || preg_match('/bot|crawl|spider|preview|facebookexternalhit|whatsapp|slurp|curl|wget/i', $ua)) return;
     $v = substr(hash_hmac('sha256', client_ip() . '|' . $ua . '|' . date('Y-m-d'), identity_pepper()), 0, 20);
     if (!q1("SELECT 1 FROM partner_visits WHERE partner_id=? AND visitor=?", [$pid, $v])) run("INSERT INTO partner_visits(partner_id,visitor,visited_at) VALUES(?,?,?)", [$pid, $v, now()]);
+}
+
+/** Where an applicant is on the road from registration to active learner. Returns [step 1-5, label, steps[]]. */
+function partner_stage(array $a): array {
+    $st = (string)$a['status']; $enrolled = $st === 'Enrolled' || !empty($a['student_id']); $active = !empty($a['activated_at']);
+    $assess = $a['score'] !== null || in_array($st, ['Scored', 'Invited', 'Enrolled', 'Waitlisted'], true);
+    $invited = in_array($st, ['Invited', 'Enrolled'], true) || $enrolled;
+    $step = $active ? 5 : ($enrolled ? 4 : ($invited ? 3 : ($assess ? 2 : 1)));
+    $label = $active ? 'Active learner · application fee confirmed' : ($enrolled ? 'Enrolled · application fee pending' : ($invited ? 'Invited to enrol' : ($st === 'Waitlisted' ? 'Under review (waiting list)' : ($assess ? 'Assessment completed' : ($st === 'Assessing' ? 'Assessment in progress' : 'Registered · assessment not started')))));
+    return [$step, $label, [['Registered', true], ['Assessment', $assess], ['Invited', $invited], ['Enrolled', $enrolled], ['Active', $active]]];
 }

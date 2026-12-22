@@ -7,7 +7,7 @@
  *  - offerings (fund / refer / gadgets) and a signed Partner Agreement
  * ===================================================================== */
 const PARTNER_TYPES = ['edu_program' => 'Edu Program Partner'];   // add more programme types here later
-const PARTNER_AGR_VERSION = 'Scholarship Partnership Agreement, Cohort 1, 2027 (v1)';
+const PARTNER_AGR_VERSION = 'Scholarship Partnership Agreement, Cohort 1, 2027 (v2)';
 const PARTNER_GADGETS = ['Laptop', 'Tablet', 'Internet device (MiFi / router)', 'Data or airtime bundle', 'Notepad and stationery', 'Power bank', 'Headset', 'Others'];
 const PARTNER_OFFER = ['fund' => 'Fund the Cohort', 'refer' => 'Refer Scholars', 'gadget' => 'Supply Study Gadget'];
 const PARTNER_STATUS = ['pending' => 'Pending approval', 'approved' => 'Approved', 'suspended' => 'Suspended', 'disengaged' => 'Disengaged', 'terminated' => 'Agreement ended'];
@@ -162,7 +162,7 @@ const PARTNER_AGR_SECTIONS = [
     ['4. Empre’s Commitments', ['#Deliver the training to a high standard of quality, with live classes, graded work and certification.', '#Show the Partner’s name on certificates as “In collaboration with (Partner)”.', '#Give preference to applicants from the Partner who meet the requirements and pass the assessment.', '#Give the Partner a short report after the cohort on enrolment and completion, and on how the contribution was used.']],
     ['5. Selection and Independence', ['Admission is by assessment and review, including confirmation that each applicant has a working laptop and internet access. Preference for the Partner’s applicants does not guarantee admission. Empre makes the final selection. Completing the course does not guarantee a job.']],
     ['6. Name, Logo and Publicity', ['Each party may use the other’s name and logo only for this scholarship, and only in materials the other has approved in writing. Either party may withdraw this permission by written notice, and will stop new use within 7 days.']],
-    ['7. Personal Data', ['Empre handles applicant data under the Nigeria Data Protection Act 2023. Empre will not give the Partner individual applicant details. The Partner will receive only summary figures, unless an applicant agrees in writing to be identified.']],
+    ['7. Personal Data', ['Empre handles applicant data under the Nigeria Data Protection Act 2023. Empre will not give the Partner any applicant’s contact details. For people who apply through the Partner’s Fellowship link, the Partner will see only the applicant’s name and the date of application, together with summary figures. Any other personal details are shared only if the applicant agrees in writing.']],
     ['8. Confidentiality and Relationship', ['Each party will keep the other’s non-public information confidential. This agreement creates a collaboration only. It does not create a joint venture, agency or employment, and neither party may bind the other.']],
     ['9. Term and Ending the Agreement', ['This agreement starts when both parties sign and runs until the end of Cohort 1 classes. Either party may end it with 14 days’ written notice. Amounts already used to deliver the programme are not refundable. Any unspent balance will be applied to the next cohort or returned, as the parties agree in writing.']],
     ['10. General', ['This is the whole agreement on this subject. Changes must be in writing and signed by both parties. It is governed by the laws of the Federal Republic of Nigeria. The parties will first try to settle any dispute by discussion, then by mediation, before going to court.']],

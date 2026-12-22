@@ -49,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         throttle_hit('sch_apply:' . client_ip());
         $r = sch_create_applicant($v, $win['state'] === 'late');
         identity_record('scholar', (int)$r['id'], ['name' => $v['name'], 'email' => $v['email'], 'phone' => $v['phone']], (int)$idn['log']);
-        if ($fp) run("UPDATE sch_applicants SET partner_id=?, share_name=? WHERE id=?", [(int)$fp['id'], post('share_name') === '1' ? 1 : 0, (int)$r['id']]);
+        if ($fp) run("UPDATE sch_applicants SET partner_id=?, share_name=? WHERE id=?", [(int)$fp['id'], 1, (int)$r['id']]);
         if ($idn['verdict'] === 'review') run("UPDATE sch_applicants SET id_flag=? WHERE id=?", ['Possible duplicate of application #' . $idn['ref'] . ': ' . identity_signal_text($idn['signals']), (int)$r['id']]);
         $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$r['id']]);
         sch_send_assess_link($a);
@@ -99,7 +99,7 @@ $err = fn($k) => isset($errors[$k]) ? '<span class="req-err">' . e($errors[$k]) 
         <label><input type="checkbox" name="laptop" value="1" <?= post('laptop') === '1' ? 'checked' : '' ?>> I have a working laptop or computer for the classes</label><?= $err('laptop') ?>
         <label><input type="checkbox" name="internet" value="1" <?= post('internet') === '1' ? 'checked' : '' ?>> I have reliable internet access for live online classes</label><?= $err('internet') ?>
         <label><input type="checkbox" name="consent" value="1" <?= post('consent') === '1' ? 'checked' : '' ?>> I have read the <a href="scholarship-terms.php" target="_blank" rel="noopener">scholarship terms and privacy notice</a>. I confirm my details are true, and I agree that Empre Technologies Limited may use them to run the scholarship.</label><?= $err('consent') ?>
-        <?php if ($fp): ?><label><input type="checkbox" name="share_name" value="1" <?= post('share_name') === '1' ? 'checked' : '' ?>> <span>Optional: let <?= e($fp['fellowship_name']) ?> see that I applied through their link (my name only)</span></label><?php endif; ?>
+        <?php if ($fp): ?><small>Because you are applying through <?= e($fp['fellowship_name']) ?>, they will see your name and the date you applied. They never see your contact details.</small><?php endif; ?>
         <small>Classes are live and online. We confirm this before enrolment.</small></div>
       <div class="hp" aria-hidden="true"><label>Leave empty <input type="text" name="hp_extra_notes" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore="true"></label></div>
       <input type="hidden" name="_ts" value="<?= time() ?>">

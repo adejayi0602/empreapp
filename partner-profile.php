@@ -8,8 +8,14 @@ $KIND = ['education' => ['Qualification / programme', 'School / institution'], '
 $errors = []; $codes = null; $can = partner_can_edit($p);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $a = post('action', 20);
-    if (in_array($a, ['details', 'hist_add', 'hist_del'], true) && !$can) { flash('Your profile is locked because your account is not open for editing right now.', 'err'); redirect('partner-profile.php?tab=' . $tab); }
-    if ($a === 'details') {
+    if (in_array($a, ['details', 'hist_add', 'hist_del', 'photo', 'photo_del'], true) && !$can) { flash('Your profile is locked because your account is not open for editing right now.', 'err'); redirect('partner-profile.php?tab=' . $tab); }
+    if ($a === 'photo' || $a === 'photo_del') {
+        $tab = 'bio'; $old = (string)($pf0 = partner_profile($pid))['photo'];
+        if ($a === 'photo_del') { delete_upload($old); run("UPDATE partner_profile SET photo=NULL, photo_name=NULL WHERE partner_id=?", [$pid]); flash('Picture removed.'); redirect('partner-profile.php?tab=bio'); }
+        [$file, $fname, $ferr] = store_upload($_FILES['photo'] ?? null, ['png', 'jpg', 'jpeg']);
+        if ($ferr) $errors['photo'] = $ferr === 'nofile' ? 'Choose a picture first.' : $ferr;
+        else { delete_upload($old); run("UPDATE partner_profile SET photo=?, photo_name=?, updated_at=? WHERE partner_id=?", [$file, $fname, now(), $pid]); flash('Picture saved.'); redirect('partner-profile.php?tab=bio'); }
+    } elseif ($a === 'details') {
         $tab = 'bio';
         $d = ['name' => line(post('name', 120)), 'contact_name' => line(post('contact_name', 100)), 'phone' => line(post('phone', 30)), 'entity' => post('entity', 20), 'title' => line(post('title', 100)), 'reg_no' => line(post('reg_no', 60)), 'address' => line(post('address', 200)), 'city' => line(post('city', 80)), 'country' => line(post('country', 60)),
               'dob' => post('dob', 10), 'sex' => post('sex', 20), 'website' => line(post('website', 150)), 'linkedin' => line(post('linkedin', 150)), 'bio' => trim(post('bio', 800))];
@@ -51,6 +57,8 @@ if (!$can && $tab !== 'security') echo '<div class="sd-lock" style="margin-botto
 ?>
 <nav class="pf-tabs" aria-label="Profile sections"><?php foreach ($TABS as $k => $lab): ?><a href="partner-profile.php?tab=<?= $k ?>" class="<?= $tab === $k ? 'on' : '' ?>"><?= e($lab) ?></a><?php endforeach; ?></nav>
 <?php $ro = $can ? '' : 'disabled'; if ($tab === 'bio'): ?>
+<div class="sd-card"><h2>Profile picture</h2><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><?= partner_photo_html($p, 96) ?>
+  <?php if ($can): ?><form method="post" enctype="multipart/form-data" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap"><?= csrf_field() ?><input type="hidden" name="action" value="photo"><div class="field" style="margin:0"><label for="photo">Choose a picture or logo (PNG or JPG, up to <?= e(upload_limit_label()) ?>)</label><input id="photo" name="photo" type="file" accept="image/png,image/jpeg"></div><button class="btn btn-primary">Upload</button><?php if ($pf['photo']): ?><button class="btn btn-outline-dark" name="action" value="photo_del" formnovalidate>Remove</button><?php endif; ?></form><?php endif; ?></div><?= $err('photo') ?></div>
 <form method="post" class="sd-card"><?= csrf_field() ?><input type="hidden" name="action" value="details"><h2>Biodata</h2><?= $err('name') . $err('phone') . $err('dob') ?>
   <dl class="sd-kv"><dt>Partner ID</dt><dd><b><?= e($p['code']) ?></b></dd><dt>Email</dt><dd><?= e($p['email']) ?> <span class="muted small">(contact Empre to change it)</span></dd><dt>Type</dt><dd><?= e(PARTNER_TYPES[$p['partner_type']] ?? '') ?></dd><dt>Fellowship link</dt><dd><?= e(partner_fellowship_url($p)) ?></dd></dl>
   <div class="form-row" style="margin-top:14px"><div class="field"><label for="name">Partner name <small class="muted">(becomes “… Fellowship”)</small></label><input id="name" name="name" value="<?= e($p['name']) ?>" required <?= $ro ?>></div>

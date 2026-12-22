@@ -28,6 +28,15 @@ function partners_schema(PDO $pdo): void {
     CREATE TABLE IF NOT EXISTS partner_agreements(id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, version TEXT, signer_name TEXT, signer_title TEXT, sig_type TEXT, sig_file TEXT,
       partner_name TEXT, reg_no TEXT, address TEXT, contact TEXT, amount REAL, amount_words TEXT, form TEXT, pay_date TEXT, signed_at TEXT, ip TEXT, ua TEXT, empre_signer TEXT, empre_title TEXT, empre_signed_at TEXT, voided_at TEXT, void_reason TEXT);
     ");
+    $pdo->exec("
+    CREATE TABLE IF NOT EXISTS partner_points(id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, points INTEGER NOT NULL, reason TEXT, by_name TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS partner_rank_log(id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, from_rank TEXT, to_rank TEXT, points INTEGER, why TEXT, created_at TEXT);
+    CREATE TABLE IF NOT EXISTS partner_benefits(id INTEGER PRIMARY KEY AUTOINCREMENT, partner_id INTEGER NOT NULL, kind TEXT, title TEXT, details TEXT, value TEXT, status TEXT DEFAULT 'Offered', claim_note TEXT DEFAULT '', admin_note TEXT DEFAULT '',
+      expires_on TEXT, created_by TEXT, created_at TEXT, claimed_at TEXT, fulfilled_at TEXT);
+    CREATE INDEX IF NOT EXISTS ix_pben ON partner_benefits(partner_id, status);
+    ");
+    learn_add_cols($pdo, 'partners', ['rank_current' => "TEXT DEFAULT 'associate'", 'rank_override' => "TEXT DEFAULT ''", 'honor_reason' => "TEXT DEFAULT ''", 'rank_since' => 'TEXT', 'rank_points' => 'INTEGER DEFAULT 0']);
+    learn_add_cols($pdo, 'partner_profile', ['photo' => 'TEXT', 'photo_name' => 'TEXT']);
     learn_add_cols($pdo, 'sch_applicants', ['partner_id' => 'INTEGER', 'id_flag' => "TEXT DEFAULT ''"]);
     $pdo->exec("CREATE INDEX IF NOT EXISTS ix_sch_partner ON sch_applicants(partner_id)");
 }
@@ -198,8 +207,8 @@ function partner_agreement_css(): string {
 /* ------------------------------------------------------------------ portal chrome */
 function partner_bar(array $p, string $active): void {
     $ok = $p['status'] === 'approved';
-    $tabs = ['partner-dash.php' => ['Overview', $ok], 'partner-offerings.php' => ['My offerings', $ok], 'partner-agreement.php' => ['Agreement', true], 'partner-profile.php' => ['My profile', true]];
-    echo '<section class="sd-top"><div class="container"><div class="sd-id"><span class="sd-av ph" style="width:64px;height:64px;font-size:22px;font-weight:800">' . e(student_initials($p['name'])) . '</span><div><h1>' . e($p['name']) . '</h1><p><b>' . e($p['code']) . '</b> · ' . e(PARTNER_TYPES[$p['partner_type']] ?? 'Partner') . ' · '
+    $tabs = ['partner-dash.php' => ['Overview', $ok], 'partner-offerings.php' => ['My offerings', $ok], 'partner-rank.php' => ['🏅 Rank & benefits', $ok], 'partner-agreement.php' => ['Agreement', true], 'partner-me.php' => ['My profile', true], 'partner-profile.php' => ['Settings', true]];
+    echo '<section class="sd-top"><div class="container"><div class="sd-id">' . partner_photo_html($p, 64) . '<div><h1>' . e($p['name']) . '</h1><p><b>' . e($p['code']) . '</b> · ' . e(PARTNER_TYPES[$p['partner_type']] ?? 'Partner') . ' · ' . partner_rank_badge($p['rank_current'] ?: 'associate', (string)$p['rank_override'] !== '' && $p['rank_override'] === $p['rank_current']) . ' · '
         . ($ok ? '<span class="sd-pill ok">Approved</span>' : '<span class="sd-pill warn">' . e(PARTNER_STATUS[$p['status']] ?? $p['status']) . '</span>') . '</p></div>'
         . (partner_viewas() ? '<a class="sd-out" href="admin/partners.php?id=' . (int)$p['id'] . '&amp;exit=1">Exit view-as</a>' : '<a class="sd-out" href="partner-logout.php">Sign out</a>') . '</div><nav class="sd-tabs" aria-label="Partner portal">';
     foreach ($tabs as $f => [$label, $on]) echo $on ? '<a href="' . $f . '" class="' . ($active === $f ? 'on' : '') . '">' . e($label) . '</a>' : '<span class="lock" title="Unlocks when Empre approves your account">' . e($label) . ' 🔒</span>';
@@ -208,8 +217,15 @@ function partner_bar(array $p, string $active): void {
     if ($p['status'] === 'pending') echo '<div style="background:#FFF1DC;border-bottom:1px solid #F8D9A8;color:#8a4b00;text-align:center;padding:12px 16px;font-weight:700">⏳ Account pending approval. Most features stay locked until Empre approves your account. You can complete your profile and sign the agreement meanwhile.</div>';
     if ($p['disengage_req'] && $p['status'] === 'approved') echo '<div style="background:#fdecea;border-bottom:1px solid #f5c2bd;color:#8a1c14;text-align:center;padding:12px 16px;font-weight:700">Your request to disengage is with the Empre team. Your profile is locked while it is reviewed.</div>';
 }
+function partner_css(): string {
+    return '<style>.p-rank{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12.5px;font-weight:800;background:#fff;color:var(--rc,#6c6663);border:1.5px solid var(--rc,#6c6663)}'
+      . '.p-cover{background:linear-gradient(135deg,#373434,#4a4545 60%,#F77F00);border-radius:22px;color:#fff;padding:30px;display:flex;gap:24px;align-items:center;flex-wrap:wrap}.p-cover .sd-av{border:4px solid #fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}.p-cover h2{color:#fff;margin:0 0 6px;font-size:28px}.p-cover p{margin:4px 0;color:#f3efeb}.p-cover .p-rank{background:#fff}'
+      . '.p-ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.p-step{border:2px solid var(--line,#e7e1da);border-radius:16px;padding:14px;text-align:center;background:#fff}.p-step.on{border-color:var(--rc);box-shadow:0 0 0 3px color-mix(in srgb,var(--rc) 20%,transparent)}.p-step.done{background:#faf8f5}.p-step b{display:block;font-size:20px}.p-step .e{font-size:30px}'
+      . '.p-pt{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eee}.p-pt:last-child{border:0}@media(max-width:640px){.p-ladder{grid-template-columns:repeat(2,1fr)}}</style>';
+}
 function partner_page_start(array $p, string $active): void {
-    include __DIR__ . '/../inc/head.php'; partner_bar($p, $active);
+    if ($p['status'] === 'approved' && !partner_viewas()) { $c = partner_rank_refresh((int)$p['id']); if ($c) $p = q1("SELECT * FROM partners WHERE id=?", [(int)$p['id']]) ?: $p; }
+    include __DIR__ . '/../inc/head.php'; echo partner_css(); partner_bar($p, $active);
     echo '<section class="section sd"><div class="container">';
     foreach ($_SESSION['flash'] ?? [] as [$t, $m]) echo '<div class="alert ' . ($t === 'ok' ? 'ok' : 'fail') . '">' . e($m) . '</div>'; unset($_SESSION['flash']);
 }
@@ -220,4 +236,97 @@ function partner_for_link(string $slug): ?array {
     $slug = strtolower(preg_replace('/[^a-z0-9-]/', '', $slug)); if ($slug === '') return null;
     $p = q1("SELECT * FROM partners WHERE slug=? AND status='approved'", [$slug]);
     return ($p && partner_signed((int)$p['id'])) ? $p : null;
+}
+
+/* =====================================================================
+ * PARTNER RANK: Associate → Master → Silver → Gold
+ * Automatic, from points. Staff can also honour a partner with a rank
+ * (honorary) and award bonus points for a special offering.
+ * ===================================================================== */
+const PARTNER_RANKS = [   // key => [label, default points needed, emoji, colour]
+    'associate' => ['Associate', 0,   '🤝', '#6c6663'],
+    'master'    => ['Master',    60,  '🎖', '#B8651B'],
+    'silver'    => ['Silver',    150, '🥈', '#7B8794'],
+    'gold'      => ['Gold',      300, '🥇', '#C99700'],
+];
+/** What earns points. Each line: [label, how it is earned, cap]. Change the numbers in partner_points_calc() and the text here together. */
+const PARTNER_CRITERIA = [
+    'contribution' => ['Contribution', '1 point for every ₦10,000 you have paid and Empre has confirmed', 200],
+    'offerings'    => ['Offerings', '10 points for each confirmed fund or gadget offering, 8 for each confirmed referral commitment', 60],
+    'commitment'   => ['Commitment', '10 points for signing the agreement, 10 for each cohort you have supported with a confirmed offering', 50],
+    'duration'     => ['Duration', '2 points for every month since you were approved', 24],
+    'impact'       => ['Impact', '1 point for each scholar who registers through your Fellowship, 3 more when that scholar starts learning', 90],
+    'special'      => ['Special offering', 'Bonus points Empre awards for a special gift or outstanding support', 0],
+];
+function partner_rank_threshold(string $rank): int {
+    if ($rank === 'associate') return 0;
+    $v = eget('prank_' . $rank); return $v !== '' && ctype_digit($v) ? (int)$v : PARTNER_RANKS[$rank][1];
+}
+function partner_rank_index(string $r): int { $i = array_search($r, array_keys(PARTNER_RANKS), true); return $i === false ? 0 : (int)$i; }
+function partner_rank_label(string $r): string { return PARTNER_RANKS[$r][0] ?? 'Associate'; }
+function partner_rank_badge(string $r, bool $honorary = false): string {
+    $d = PARTNER_RANKS[$r] ?? PARTNER_RANKS['associate'];
+    return '<span class="p-rank" style="--rc:' . $d[3] . '">' . $d[2] . ' ' . e($d[0]) . ($honorary ? ' · honorary' : '') . '</span>';
+}
+/** Live points for one partner, with the breakdown shown on the portal. */
+function partner_points_calc(array $p): array {
+    $pid = (int)$p['id']; $cap = fn($v, $c) => $c > 0 ? min($c, $v) : $v;
+    $done = q("SELECT * FROM partner_offerings WHERE partner_id=? AND status IN ('Confirmed','Received')", [$pid]);
+    $cash = 0.0; $off = 0; $cohorts = [];
+    foreach ($done as $o) { if ($o['kind'] === 'fund') { $cash += (float)$o['amount']; $off += 10; } elseif ($o['kind'] === 'gadget') $off += 10; else $off += 8; $cohorts[$o['cohort']] = 1; }
+    $signed = (bool)partner_signed($pid); $months = 0;
+    if ($p['approved_at']) $months = max(0, (int)floor((time() - strtotime($p['approved_at'])) / 2629800));
+    $reg = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid]);
+    $learn = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND (status='Enrolled' OR student_id IS NOT NULL)", [$pid]);
+    $bonus = (int)qv("SELECT COALESCE(SUM(points),0) FROM partner_points WHERE partner_id=?", [$pid]);
+    $b = [
+        'contribution' => $cap((int)floor($cash / 10000), PARTNER_CRITERIA['contribution'][2]),
+        'offerings'    => $cap($off, PARTNER_CRITERIA['offerings'][2]),
+        'commitment'   => $cap(($signed ? 10 : 0) + 10 * count($cohorts), PARTNER_CRITERIA['commitment'][2]),
+        'duration'     => $cap($months * 2, PARTNER_CRITERIA['duration'][2]),
+        'impact'       => $cap($reg + 3 * $learn, PARTNER_CRITERIA['impact'][2]),
+        'special'      => $bonus,
+    ];
+    return ['parts' => $b, 'total' => max(0, array_sum($b)), 'cash' => $cash];
+}
+function partner_rank_for_points(int $pts): string {
+    $r = 'associate'; foreach (PARTNER_RANKS as $k => $_) if ($pts >= partner_rank_threshold($k)) $r = $k; return $r;
+}
+/** Effective rank = the higher of the earned rank and any honorary rank. Records and announces a change. */
+function partner_rank_refresh(int $pid, bool $announce = true): array {
+    $p = q1("SELECT * FROM partners WHERE id=?", [$pid]); if (!$p) return [];
+    $calc = partner_points_calc($p); $auto = $p['status'] === 'approved' || $p['status'] === 'pending' ? partner_rank_for_points($calc['total']) : ($p['rank_current'] ?: 'associate');
+    $ov = (string)$p['rank_override']; $eff = ($ov !== '' && partner_rank_index($ov) > partner_rank_index($auto)) ? $ov : $auto;
+    $calc['auto'] = $auto; $calc['rank'] = $eff; $calc['honorary'] = $eff === $ov && $ov !== '' && $ov !== $auto;
+    if ($eff !== ($p['rank_current'] ?: 'associate') || (int)$p['rank_points'] !== $calc['total']) {
+        run("UPDATE partners SET rank_current=?, rank_points=?, rank_since=CASE WHEN ?<>COALESCE(rank_current,'associate') THEN ? ELSE rank_since END WHERE id=?", [$eff, $calc['total'], $eff, now(), $pid]);
+    }
+    if ($eff !== ($p['rank_current'] ?: 'associate')) {
+        run("INSERT INTO partner_rank_log(partner_id,from_rank,to_rank,points,why,created_at) VALUES(?,?,?,?,?,?)", [$pid, $p['rank_current'] ?: 'associate', $eff, $calc['total'], $calc['honorary'] ? 'Honoured by Empre. ' . $p['honor_reason'] : 'Earned with ' . $calc['total'] . ' points', now()]);
+        log_act('partner', $pid, 'Rank: ' . partner_rank_label($p['rank_current'] ?: 'associate') . ' → ' . partner_rank_label($eff));
+        if ($announce && partner_rank_index($eff) > partner_rank_index($p['rank_current'] ?: 'associate'))
+            partner_mail($p['email'], 'You are now an Empre ' . partner_rank_label($eff) . ' Partner', 'Congratulations, ' . partner_rank_label($eff) . ' Partner ' . PARTNER_RANKS[$eff][2], ($calc['honorary'] ? "Empre Technologies has honoured {$p['name']} with the rank of " . partner_rank_label($eff) . ".\n\n" . ($p['honor_reason'] ? $p['honor_reason'] . "\n\n" : '') : "Your support has earned {$p['name']} the rank of " . partner_rank_label($eff) . " Partner.\n\n") . 'Thank you for what you do for our scholars. See your rank and benefits in your partner portal.', 'See my rank', site_url('partner-rank'));
+    }
+    return $calc;
+}
+function partner_rank_next(string $rank, int $pts): ?array {
+    $keys = array_keys(PARTNER_RANKS); $i = partner_rank_index($rank); if ($i >= count($keys) - 1) return null;
+    $n = $keys[$i + 1]; $need = partner_rank_threshold($n); $from = partner_rank_threshold($rank);
+    return ['rank' => $n, 'need' => $need, 'left' => max(0, $need - $pts), 'pct' => $need > $from ? (int)min(100, max(0, round(100 * ($pts - $from) / ($need - $from)))) : 100];
+}
+
+/* ------------------------------------------------------------------ photo + benefits */
+function partner_photo_html(array $p, int $size = 64): string {
+    $pf = q1("SELECT photo FROM partner_profile WHERE partner_id=?", [(int)$p['id']]);
+    if (!empty($pf['photo'])) return '<img class="sd-av" style="width:' . $size . 'px;height:' . $size . 'px" src="partner-file.php?id=' . (int)$p['id'] . '&amp;v=' . substr(md5((string)$pf['photo']), 0, 6) . '" alt="">';
+    return '<span class="sd-av ph" style="width:' . $size . 'px;height:' . $size . 'px;font-size:' . (int)($size / 2.7) . 'px;font-weight:800">' . e(student_initials($p['name'])) . '</span>';
+}
+const PARTNER_BENEFIT_KINDS = ['Cash benefit', 'Gift item', 'Travel and tour', 'Recognition award', 'Other'];
+/** Creates a package for one partner and tells them to claim it. */
+function partner_benefit_create(int $pid, array $d, string $by): int {
+    $p = q1("SELECT * FROM partners WHERE id=?", [$pid]); if (!$p) return 0;
+    $id = run("INSERT INTO partner_benefits(partner_id,kind,title,details,value,status,expires_on,created_by,created_at) VALUES(?,?,?,?,?,'Offered',?,?,?)", [$pid, $d['kind'], $d['title'], $d['details'], $d['value'], $d['expires_on'] ?: null, $by, now()]);
+    log_act('partner', $pid, 'Benefit offered: ' . $d['title']);
+    partner_mail($p['email'], 'A partner benefit is waiting for you: ' . $d['title'], 'You have a benefit to claim 🎁', "Empre Technologies has prepared a benefit for {$p['name']}.\n\n{$d['kind']}: {$d['title']}\n" . ($d['details'] ? $d['details'] . "\n" : '') . ($d['expires_on'] ? "\nPlease claim it by " . dt($d['expires_on']) . '.' : "\nPlease claim it from your partner portal."), 'Claim my benefit', site_url('partner-rank'));
+    return $id;
 }

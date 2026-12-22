@@ -50,6 +50,7 @@ function resend_event(string $id): string {
 /** Send one email by the active route. $html may be null for plain text. Failure reason in $GLOBALS['mail_error'], Resend's id in $GLOBALS['mail_id']. */
 function mail_send(string $to, string $subject, ?string $html, string $text, ?string $replyTo = null): bool {
     $GLOBALS['mail_error'] = ''; $GLOBALS['mail_id'] = '';
+    if (getenv('EMPRE_TEST_MAIL') === '1') { $GLOBALS['mail_id'] = 'test-' . bin2hex(random_bytes(4)); return true; }   // automated tests only: never set on the live server
     if (resend_on()) {
         $p = ['from' => 'Empre Technologies <' . mail_from_addr() . '>', 'to' => [$to], 'subject' => line($subject), 'text' => $text];
         if ($html !== null) $p['html'] = $html;

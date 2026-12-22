@@ -9,7 +9,7 @@ $cut = "COALESCE(c.assess_cutoff, $def)";
 function sch_filter(): array {
     global $fc, $fs, $fr, $fq, $fa, $fb, $fp, $STAT, $cut; $w = []; $p = [];
     if ($fc) { $w[] = 'a.course_id=?'; $p[] = $fc; }
-    if ($fp === 'none') $w[] = 'a.partner_id IS NULL'; elseif (ctype_digit($fp) && (int)$fp > 0) { $w[] = 'a.partner_id=?'; $p[] = (int)$fp; }
+    if ($fp === 'none') $w[] = 'a.partner_id IS NULL'; elseif (ctype_digit($fp) && (int)$fp > 0) { $w[] = 'a.partner_id=?'; $p[] = (int)$fp; $w[] = PARTNER_LIVE; }
     if (in_array($fs, $STAT, true)) { $w[] = 'a.status=?'; $p[] = $fs; }
     if ($fr === 'referred') $w[] = 'a.referred=1'; elseif ($fr === 'exception') $w[] = 'a.exception=1'; elseif ($fr === 'above') $w[] = "a.score IS NOT NULL AND a.score >= $cut"; elseif ($fr === 'below') $w[] = "a.score IS NOT NULL AND a.score < $cut";
     if ($fq !== '') { $w[] = '(a.name LIKE ? OR a.code LIKE ? OR a.email LIKE ? OR a.phone LIKE ?)'; array_push($p, "%$fq%", "%$fq%", "%$fq%", "%$fq%"); }

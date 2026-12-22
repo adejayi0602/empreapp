@@ -115,9 +115,11 @@ function partner_approve(int $id, string $by): void {
 }
 
 /* ------------------------------------------------------------------ statistics (summary figures only: Agreement section 7) */
+/** An applicant counts for a partner only while the record is live in the Admin Center: not voided, and the linked student (if any) not deleted or withdrawn. Use with alias `a`. */
+const PARTNER_LIVE = "a.status<>'Voided' AND (a.student_id IS NULL OR EXISTS(SELECT 1 FROM students sx WHERE sx.id=a.student_id AND sx.status<>'Withdrawn'))";
 function partner_cohort_of(array $a): string { return cohort_for_date((string)$a['applied_at']) ?: 'Unassigned'; }
 function partner_stats(int $pid): array {
-    $apps = q("SELECT a.id, a.status, a.score, a.applied_at, a.student_id FROM sch_applicants a WHERE a.partner_id=? AND a.status<>'Voided'", [$pid]);
+    $apps = q("SELECT a.id, a.status, a.score, a.applied_at, a.student_id FROM sch_applicants a WHERE a.partner_id=? AND " . PARTNER_LIVE, [$pid]);
     $cur = cohort_default_for_new(); $by = [];
     $blank = fn() => ['registered' => 0, 'assessed' => 0, 'scoreSum' => 0.0, 'selected' => 0, 'enrolled' => 0, 'students' => [], 'subs' => 0, 'graded' => 0, 'gradeSum' => 0.0, 'expected' => 0];
     foreach ($apps as $a) {
@@ -284,8 +286,8 @@ function partner_points_calc(array $p): array {
     foreach ($done as $o) { if ($o['kind'] === 'fund') { $cash += (float)$o['amount']; $off += 10; } elseif ($o['kind'] === 'gadget') $off += 10; else $off += 8; $cohorts[$o['cohort']] = 1; }
     $signed = (bool)partner_signed($pid); $months = 0;
     if ($p['approved_at']) $months = max(0, (int)floor((time() - strtotime($p['approved_at'])) / 2629800));
-    $reg = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND status<>'Voided'", [$pid]);
-    $learn = (int)qv("SELECT COUNT(*) FROM sch_applicants WHERE partner_id=? AND (status='Enrolled' OR student_id IS NOT NULL)", [$pid]);
+    $reg = (int)qv("SELECT COUNT(*) FROM sch_applicants a WHERE a.partner_id=? AND " . PARTNER_LIVE, [$pid]);
+    $learn = (int)qv("SELECT COUNT(*) FROM sch_applicants a WHERE a.partner_id=? AND (a.status='Enrolled' OR a.student_id IS NOT NULL) AND " . PARTNER_LIVE, [$pid]);
     $bonus = (int)qv("SELECT COALESCE(SUM(points),0) FROM partner_points WHERE partner_id=?", [$pid]);
     $b = [
         'contribution' => $cap((int)floor($cash / 10000), PARTNER_CRITERIA['contribution'][2]),
@@ -358,7 +360,7 @@ function partner_stage(array $a): array {
 
 /** Applicants attributed to a partner, with the facts needed to work out their stage. Names and dates only. */
 function partner_apps(int $pid): array {
-    return q("SELECT a.id, a.name, a.status, a.score, a.student_id, a.applied_at, COALESCE(a.updated_at, a.applied_at) upd, s.activated_at FROM sch_applicants a LEFT JOIN students s ON s.id=a.student_id WHERE a.partner_id=? AND a.status<>'Voided' ORDER BY a.id DESC LIMIT 500", [$pid]);
+    return q("SELECT a.id, a.name, a.status, a.score, a.student_id, a.applied_at, COALESCE(a.updated_at, a.applied_at) upd, s.activated_at FROM sch_applicants a LEFT JOIN students s ON s.id=a.student_id WHERE a.partner_id=? AND " . PARTNER_LIVE . " ORDER BY a.id DESC LIMIT 500", [$pid]);
 }
 /** The "sign the agreement" panel shown in place of applicant details until the agreement is signed. */
 function partner_locked_panel(int $n): string {

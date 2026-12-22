@@ -173,22 +173,10 @@ function cm_post_html(array $p, array $v, array $ch, bool $reply = false): strin
 /* ---------------------------------------------------------------- scrolling ticker
  * Placement codes everywhere: 0 = not in the ticker, 1 = website, 2 = partner portal, 3 = both. */
 const TICKER_WHERE = [0 => 'Only in the announcements section', 1 => 'Website only', 2 => 'Partner portal only', 3 => 'Website and partner portal'];
-const TICKER_AUTO = ['open' => 'Portal opening date', 'close' => 'Application closing date', 'late' => 'Late registration deadline', 'orient' => 'Scholarship start (orientation)', 'lecture' => 'Start of lectures'];
-function ticker_auto_where(string $k): int { $v = qv("SELECT v FROM settings WHERE k=?", ['tk_' . $k]); return ($v === false || $v === null || $v === '') ? 3 : max(0, min(3, (int)$v)); }
 /** The messages to scroll for 'site' or 'partner'. */
 function ticker_items(string $where): array {
     $bit = $where === 'partner' ? 2 : 1; $out = []; $today = date('Y-m-d'); $fmt = fn($d) => dt($d, 'j F Y');
     foreach (q("SELECT title FROM announcements WHERE ticker>0 AND t_paused=0 AND (t_until IS NULL OR t_until='' OR t_until>=?) AND (ticker & ?)>0 ORDER BY pinned DESC, id DESC LIMIT 6", [$today, $bit]) as $r) $out[] = '📣 ' . $r['title'];
-    $on = fn($k) => (ticker_auto_where($k) & $bit) > 0;
-    if (function_exists('sch')) {
-        $o = sch('open_date'); $c = sch('close_date'); $l = sch('late_close_date'); $dates = sch('dates_on') === '1';
-        if ($dates && $o && $today < $o && $on('open')) $out[] = '🎓 Scholarship portal opens ' . $fmt($o);
-        if ($dates && $c && $today >= $o && $today <= $c && $on('close')) $out[] = '⏳ Scholarship applications are open · closing ' . $fmt($c);
-        if ($dates && $l && $today > $c && $today <= $l && $on('late')) $out[] = '⏰ Late registration open until ' . $fmt($l);
-        if ($dates && $c && $today < $o && $on('close')) $out[] = '🔒 Applications close ' . $fmt($c);
-        $or = trim(sch('orientation')); if ($or !== '' && $on('orient')) $out[] = '🚀 Scholarship starts · orientation ' . $or;
-        $lec = sch('lecture_date'); if ($lec && $today <= $lec && $on('lecture')) $out[] = '📚 Lectures start ' . $fmt($lec);
-    }
     return $out;
 }
 /** The strip itself. Safe to call anywhere: prints nothing when there is nothing to show. */

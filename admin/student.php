@@ -133,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (!is_super() && $paid) { flash('Only a Super Admin can delete a student who has payment records. Use "Request deletion".', 'err'); break; }
         if (!is_super() && $a === 'approve_delete') { flash('Only a Super Admin can approve deletions.', 'err'); break; }
-        run("UPDATE sch_applicants SET student_id=NULL WHERE student_id=?", [$id]);
+        run("UPDATE sch_applicants SET student_id=NULL, status='Voided' WHERE student_id=?", [$id]);
         run("DELETE FROM students WHERE id=?", [$id]); run("DELETE FROM activity WHERE entity='student' AND entity_id=?", [$id]);
         log_act('student', 0, 'Student ' . $s['student_code'] . ' (' . $s['name'] . ') deleted by ' . $me . ($paid ? ' (had confirmed payments)' : '')); flash('Student deleted.'); redirect('students.php');
     }

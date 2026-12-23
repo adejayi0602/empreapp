@@ -42,6 +42,7 @@ function scholarship_schema(PDO $pdo): void {
         $pdo->exec("INSERT OR REPLACE INTO settings(k,v) VALUES('enrol_override_migrated','1')");
     }
     learn_add_cols($pdo, 'sch_questions', ['level' => "TEXT DEFAULT 'beginner'", 'scenario' => 'INTEGER DEFAULT 0']);
+    learn_add_cols($pdo, 'sch_applicants', ['nudged_at' => 'TEXT', 'nudge_count' => 'INTEGER DEFAULT 0']);
     learn_add_cols($pdo, 'sch_applicants', ['consent_at' => 'TEXT', 'extra_minutes' => 'INTEGER DEFAULT 0', 'link_opened_at' => 'TEXT', 'referred' => 'INTEGER DEFAULT 0', 'referrer_name' => 'TEXT', 'exception' => 'INTEGER DEFAULT 0', 'exception_note' => 'TEXT', 'waitlist_mailed_at' => 'TEXT']);
     learn_add_cols($pdo, 'sch_attempts', ['perm' => 'TEXT', 'leaves' => 'INTEGER DEFAULT 0', 'declared_at' => 'TEXT']);
     if (!(int)$pdo->query("SELECT COUNT(*) FROM sch_questions")->fetchColumn()) {
@@ -265,6 +266,34 @@ function sch_send_assess_link(array $a): void {
     sch_mail($a['email'], 'Your Empre scholarship assessment link (' . $a['code'] . ')', 'Application received, ' . $first,
         "Thank you for applying for the Empre Technologies Academy scholarship.\n\nYour application number is {$a['code']}. The next step is a short multiple-choice assessment of " . sch('minutes') . " minutes. You get one attempt, and your score appears as soon as you finish.\n\nBefore you start, make sure you have a working laptop or computer and a steady internet connection. Use the button below to start. Keep this email, because the same link lets you continue if your browser closes.",
         'Start my assessment', sch_url('assessment.php?k=' . $a['akey']));
+}
+
+/* ---------- reminding applicants who have not taken the assessment ---------- */
+/** Only applicants still at "Applied" (assessment not started or finished) can be reminded. */
+function sch_can_nudge(array $a): bool { return ($a['status'] ?? '') === 'Applied' && !empty($a['akey']); }
+function sch_nudge_line(): string {
+    return sch('dates_on') === '1' && sch_window()['state'] === 'open' ? "\n\nApplications close on " . dt(sch('close_date'), 'l j F Y') . "." : '';
+}
+/** Reminder email with the applicant's private assessment link. Not sent twice within 12 hours, so a double click cannot spam anyone. */
+function sch_nudge(int $id, string $by): bool {
+    $a = q1("SELECT a.*, c.title ctitle FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE a.id=?", [$id]);
+    if (!$a || !sch_can_nudge($a)) return false;
+    if (!empty($a['nudged_at']) && strtotime($a['nudged_at']) > time() - 12 * 3600) return false;
+    $first = explode(' ', trim($a['name']))[0];
+    $ok = sch_mail($a['email'], 'Reminder: take your Empre scholarship assessment (' . $a['code'] . ')', 'Your assessment is waiting, ' . $first,
+        "You applied for the Empre Technologies Academy scholarship ({$a['ctitle']}), but you have not taken the assessment yet. Only applicants who complete it can be considered for a place.\n\nIt is a short multiple-choice assessment of " . sch('minutes') . " minutes. You get one attempt, and your score appears as soon as you finish. Use a steady internet connection.\n\nYour link is private to you, so please do not share it." . sch_nudge_line(),
+        'Start my assessment', sch_url('assessment.php?k=' . $a['akey']));
+    if ($ok) { run("UPDATE sch_applicants SET nudged_at=?, nudge_count=COALESCE(nudge_count,0)+1, updated_at=? WHERE id=?", [now(), now(), $id]); log_act('scholarship', $id, 'Reminder to take the assessment emailed by ' . $by); }
+    return (bool)$ok;
+}
+/** wa.me address with a short reminder and the applicant's private assessment link. '' unless the applicant is still at Applied and has a usable number. */
+function sch_wa_nudge_url(array $a): string {
+    $num = sch_wa_number((string)$a['phone']); if ($num === '' || !sch_can_nudge($a)) return '';
+    $course = q1("SELECT title FROM courses WHERE id=?", [(int)$a['course_id']]); $first = explode(' ', trim((string)$a['name']))[0];
+    $msg = "*Hello $first!*\n\nYou applied for the Empre Technologies Academy scholarship (" . ($course['title'] ?? 'your course') . ") but you have not taken your assessment yet.\n\n"
+        . "Please take it now so you can be considered for a place. It takes " . sch('minutes') . " minutes, you get one attempt, and you see your score straight away:\n" . sch_url('assessment.php?k=' . $a['akey'])
+        . "\n\nUse a steady internet connection. The same link was emailed to you when you applied." . sch_nudge_line();
+    return 'https://wa.me/' . $num . '?text=' . rawurlencode($msg);
 }
 
 /* ---------- questions and attempts ---------- */

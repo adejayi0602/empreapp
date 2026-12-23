@@ -24,6 +24,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$w, $p] = sch_filter(); $w[] = "a.status='Scored'"; $w[] = $act === 'invite_above' ? "a.score >= $cut" : "a.score < $cut";
         $ids = array_column(q("SELECT a.id FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE " . implode(' AND ', $w), $p), 'id'); $act = $act === 'invite_above' ? 'invite' : 'waitlist';
     }
+    if ($act === 'nudge_all') {   // every Applied applicant in the current filter
+        [$w, $p] = sch_filter(); $w[] = "a.status='Applied'";
+        $ids = array_column(q("SELECT a.id FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE " . implode(' AND ', $w), $p), 'id'); $act = 'nudge';
+    }
     $ok = 0; $skip = 0;
     foreach (array_unique($ids) as $id) {
         $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a) continue;
@@ -31,10 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif ($act === 'waitlist_resend') { if (sch_waitlist_resend($id, $me)) $ok++; else $skip++; }
         elseif ($act === 'invite') { if ($a['score'] !== null && $a['status'] !== 'Enrolled' && sch_invite($id, $me)) $ok++; else $skip++; }
         elseif ($act === 'waitlist') { if (sch_waitlist($id, $me)) $ok++; else $skip++; }
+        elseif ($act === 'nudge') { if (sch_nudge($id, $me)) $ok++; else $skip++; }
         elseif ($act === 'reopen') { if ($a['status'] !== 'Enrolled') { sch_reopen($id, $me); $ok++; } else $skip++; }
     }
-    $word = ['invite' => 'congratulation email(s) sent', 'waitlist' => 'waitlist email(s) sent', 'exempt' => 'exception(s) invited to enrol, assessment skipped', 'waitlist_resend' => 'waitlist email(s) sent again', 'reopen' => 'assessment(s) reopened'][$act] ?? 'done';
-    flash("$ok $word" . ($skip ? ", $skip skipped (no score yet, already enrolled or already handled)." : '.')); redirect($ret);
+    $word = ['invite' => 'congratulation email(s) sent', 'waitlist' => 'waitlist email(s) sent', 'exempt' => 'exception(s) invited to enrol, assessment skipped', 'waitlist_resend' => 'waitlist email(s) sent again', 'reopen' => 'assessment(s) reopened', 'nudge' => 'reminder email(s) sent'][$act] ?? 'done';
+    flash("$ok $word" . ($skip ? ", $skip skipped (not at Applied, already reminded in the last 12 hours, already enrolled or already handled)." : '.')); redirect($ret);
 }
 [$w, $p] = sch_filter();
 $rows = q("SELECT a.*, c.title ctitle, $cut cut, (SELECT code FROM partners WHERE id=a.partner_id) pcode, (SELECT name FROM partners WHERE id=a.partner_id) pname FROM sch_applicants a JOIN courses c ON c.id=a.course_id" . ($w ? ' WHERE ' . implode(' AND ', $w) : '') . " ORDER BY (a.score IS NULL), a.score DESC, a.id DESC LIMIT 600", $p);
@@ -73,8 +78,10 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <button class="btn sm" style="background:#F77F00;border-color:#F77F00" name="action" value="exempt" onclick="return chk('EXEMPT the selected applicants from the assessment, mark them as Exception and email them an enrol link? This works for referred applicants and for anyone else you choose.')">⭐ Exempt &amp; invite</button>
 <button class="btn sm ghost" name="action" value="waitlist" onclick="return chk('Move the selected applicants to the waitlist? They get the waitlist email with the WhatsApp group link straight away. This works with or without a score.')">⏳ Move to waitlist</button>
 <button class="btn sm ghost" name="action" value="waitlist_resend" onclick="return chk('Send the waitlist email with the WhatsApp group link again to the selected waitlisted applicants?')">📧 Resend waitlist email</button>
+<button class="btn sm ghost" name="action" value="nudge" onclick="return chk('Email a reminder to take the assessment to the selected applicants? Only those still at Applied receive it.')">⏰ Remind to take assessment</button><?= tip('Emails a reminder with their private assessment link. Only applicants still at Applied are sent one, and nobody is emailed twice within 12 hours.') ?>
 <button class="btn sm ghost" name="action" value="reopen" onclick="return chk('Void the selected assessments and let those applicants sit it again?')">🔄 Reopen assessment</button>
 <span class="muted small" style="margin-left:auto">Or act on everyone shown:</span>
+<button class="btn sm ghost" name="action" value="nudge_all" onclick="return confirm('Email a reminder to take the assessment to EVERY applicant shown here who is still at Applied?')">⏰ Remind all Applied</button>
 <button class="btn sm" name="action" value="invite_above" onclick="return confirm('Email EVERY scored applicant shown here who is at or above the cut-off and not yet invited?')">🎉 Invite all above cut-off</button>
 <button class="btn sm ghost" name="action" value="waitlist_below" onclick="return confirm('Waitlist EVERY scored applicant shown here who is below the cut-off and not yet handled?')">⏳ Waitlist all below</button></div>
 <?php foreach (['course' => $fc, 'status' => $fs, 'result' => $fr, 'q' => $fq, 'from' => $fa, 'to' => $fb, 'partner' => $fp] as $k => $v): if ($v): ?><input type="hidden" name="<?= $k ?>" value="<?= e((string)$v) ?>"><?php endif; endforeach; ?>
@@ -86,7 +93,7 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <td class="num"><?= $has ? '<b>' . e(rtrim(rtrim(number_format((float)$r['score'], 1), '0'), '.')) . '%</b><br><span class="muted small">' . (int)$r['correct'] . '/' . (int)$r['total'] . '</span>' : '—' ?></td>
 <td><?= $has ? ($pass ? '<span class="b b-active">Above ' . (int)$r['cut'] . '%</span>' : '<span class="b b-cancelled">Below ' . (int)$r['cut'] . '%</span>') : '<span class="muted small">no score</span>' ?></td>
 <td><?= sch_status_badge($r) ?></td><td class="muted small"><?= e(dt($r['applied_at'])) ?></td>
-<td class="num"><?php if (sch_wa_invite_url($r) !== ''): ?><button class="btn sm" style="background:#25D366;border-color:#25D366;color:#073b1d" formaction="assessment-view.php?id=<?= (int)$r['id'] ?>" formtarget="_blank" name="action" value="wa_invite" title="Notify on WhatsApp: asks them to check their email" aria-label="Notify on WhatsApp">💬</button> <?php endif; ?><a class="btn sm ghost" href="assessment-view.php?id=<?= $r['id'] ?>">Open</a></td></tr>
+<td class="num"><?php if (sch_wa_nudge_url($r) !== ''): ?><button class="btn sm" style="background:#25D366;border-color:#25D366;color:#073b1d" formaction="assessment-view.php?id=<?= (int)$r['id'] ?>" formtarget="_blank" name="action" value="wa_nudge" title="Remind on WhatsApp to take the assessment" aria-label="Remind on WhatsApp to take the assessment">💬</button> <?php endif; ?><?php if (sch_wa_invite_url($r) !== ''): ?><button class="btn sm" style="background:#25D366;border-color:#25D366;color:#073b1d" formaction="assessment-view.php?id=<?= (int)$r['id'] ?>" formtarget="_blank" name="action" value="wa_invite" title="Notify on WhatsApp: asks them to check their email" aria-label="Notify on WhatsApp">💬</button> <?php endif; ?><a class="btn sm ghost" href="assessment-view.php?id=<?= $r['id'] ?>">Open</a></td></tr>
 <?php endforeach; if (!$rows): ?><tr><td colspan="8" class="muted">No applicants match.</td></tr><?php endif; ?></tbody></table></div></form>
 <script>function chk(m){var n=document.querySelectorAll('.pick:checked').length;if(!n){alert('Tick at least one applicant first.');return false}return confirm(m+' ('+n+' selected)')}
 document.getElementById('all').addEventListener('change',function(e){document.querySelectorAll('.pick').forEach(function(c){c.checked=e.target.checked})});</script>

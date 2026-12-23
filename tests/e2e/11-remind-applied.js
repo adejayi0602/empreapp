@@ -1,0 +1,31 @@
+const { chromium } = require('playwright'); const B=process.env.BASE||'http://127.0.0.1:8099'; const SITE=process.env.SITE_DIR||process.cwd(); const {execFileSync}=require('child_process');
+const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m); if(!c) process.exitCode=1;};
+const php=(code)=>execFileSync('php',['-r','$_SERVER["REQUEST_METHOD"]="GET"; chdir(getenv("SITE_DIR")); require "lib/bootstrap.php"; '+code],{env:{...process.env,SITE_DIR:SITE}}).toString().trim();
+(async()=>{
+ const br=await chromium.launch(); const ctx=await br.newContext();
+ await ctx.route('**/*',r=>{const u=r.request().url(); if(u.startsWith(B)) return r.continue(); if(u.startsWith('https://wa.me/')) return r.fulfill({status:200,body:'wa'}); return r.abort();});
+ const apply=async(name,email,phone)=>{ const s=await ctx.newPage(); await s.goto(B+'/scholarship-apply',{waitUntil:'domcontentloaded'});
+  await s.selectOption('#course_id',{index:1}); await s.fill('#name',name); await s.fill('#age','26'); await s.selectOption('#sex',{index:1}); await s.fill('#location','Ibadan'); await s.fill('#email',email); await s.fill('#phone',phone);
+  await s.check('input[name=laptop]'); await s.check('input[name=internet]'); await s.check('input[name=consent]'); await s.waitForTimeout(3300); await s.click('button:has-text("Submit and start")'); await s.waitForLoadState('domcontentloaded'); await s.close();
+  return php('echo q1("SELECT id FROM sch_applicants WHERE email=\''+email+'\'")["id"];'); };
+ const id=await apply('Bisi Ola Adeniyi','bisi.nudge@x.com','08077778888'); const id2=await apply('Chidi Okeke Paul','chidi.nudge@x.com','08066665555');
+ php('run("UPDATE sch_applicants SET status=? WHERE id='+id2+'",["Scored"]);');   // not Applied any more
+ const a=await ctx.newPage(); await a.goto(B+'/admin/login.php'); await a.fill('input[name=email]','super@t.com'); await a.fill('input[name=password]','Passw0rd!x'); await a.click('form.box button.btn'); await a.waitForTimeout(1200);
+ await a.goto(B+'/admin/assessment-view.php?id='+id);
+ ok(await a.locator('button[value=nudge]').count()===1&&await a.locator('button[value=wa_nudge]').isEnabled(),'an Applied applicant has the email and WhatsApp reminder buttons');
+ await a.goto(B+'/admin/assessment-view.php?id='+id2); ok(await a.locator('button[value=nudge]').count()===0&&await a.locator('button[value=wa_nudge]').count()===0,'no reminder buttons once the status is not Applied');
+ ok(php('echo sch_wa_nudge_url(q1("SELECT * FROM sch_applicants WHERE id='+id2+'"))===""&&!sch_nudge('+id2+',"t")?"y":"n";')==='y','reminders are refused in code for anyone not at Applied');
+ await a.goto(B+'/admin/assessment-view.php?id='+id); await a.click('button[value=nudge]'); await a.waitForLoadState('domcontentloaded');
+ const key=php('echo q1("SELECT akey FROM sch_applicants WHERE id='+id+'")["akey"];');
+ const mail=php('$m=q1("SELECT body_html AS body_text,subject FROM mail_log WHERE to_email=\'bisi.nudge@x.com\' AND subject LIKE \'Reminder%\' ORDER BY id DESC LIMIT 1"); echo $m?$m["subject"]."|".$m["body_text"]:"";');
+ ok(mail.includes('Reminder: take your Empre scholarship assessment')&&mail.includes('have not taken the assessment yet')&&mail.includes(key),'the reminder email carries their private assessment link');
+ ok((await a.textContent('body')).includes('Reminded by email 1'),'the page shows the reminder was sent');
+ await a.click('button[value=nudge]'); await a.waitForLoadState('domcontentloaded'); ok(php('echo q1("SELECT nudge_count c FROM sch_applicants WHERE id='+id+'")["c"];')==='1','a second click within 12 hours does not email again');
+ const [pop]=await Promise.all([ctx.waitForEvent('page'),a.click('button[value=wa_nudge]')]); await pop.waitForURL(/wa\.me/,{timeout:8000}).catch(()=>{});
+ const u=pop.url(); ok(u.startsWith('https://wa.me/2348077778888?text='),'WhatsApp opens on the applicant\'s number');
+ const msg=decodeURIComponent(u.split('?text=')[1]); ok(msg.includes('Hello Bisi!')&&msg.includes('have not taken your assessment yet')&&msg.includes(key),'WhatsApp message nudges them with their private assessment link');
+ await a.goto(B+'/admin/assessments.php?status=Applied'); ok(await a.locator('button[value=wa_nudge]').count()>=1&&await a.locator('button[value=nudge_all]').count()===1,'the Applied list has the row WhatsApp button and Remind all Applied');
+ php('run("UPDATE sch_applicants SET nudged_at=NULL WHERE id='+id+'");'); a.on('dialog',d=>d.accept()); await a.click('button[value=nudge_all]'); await a.waitForLoadState('domcontentloaded');
+ ok(php('echo q1("SELECT nudge_count c FROM sch_applicants WHERE id='+id+'")["c"];')==='2'&&php('echo (int)q1("SELECT nudge_count c FROM sch_applicants WHERE id='+id2+'")["c"];')==='0','Remind all Applied reaches Applied applicants only');
+ await br.close();
+})().catch(e=>{console.error(e);process.exit(1)});

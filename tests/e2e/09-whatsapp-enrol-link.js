@@ -10,7 +10,7 @@ const php=(code)=>execFileSync('php',['-r','$_SERVER["REQUEST_METHOD"]="GET"; ch
  await s.check('input[name=laptop]'); await s.check('input[name=internet]'); await s.check('input[name=consent]'); await s.waitForTimeout(3300); await s.click('button:has-text("Submit and start")'); await s.waitForLoadState('domcontentloaded');
  const id=php('echo q1("SELECT id FROM sch_applicants WHERE email=\'wale.wa@x.com\'")["id"];');
  const a=await ctx.newPage(); await a.goto(B+'/admin/login.php'); await a.fill('input[name=email]','super@t.com'); await a.fill('input[name=password]','Passw0rd!x'); await a.click('form.box button.btn'); await a.waitForTimeout(1200);
- await a.goto(B+'/admin/assessment-view.php?id='+id); ok(await a.locator('button[value=wa_invite]').isDisabled(),'before an invitation the WhatsApp button is switched off (with a hover icon)');
+ await a.goto(B+'/admin/assessment-view.php?id='+id); ok(await a.locator('button[value=wa_invite]').count()===0,'before an invitation there is no congratulation WhatsApp button');
  php('sch_exempt('+id+',"tester","test");'); // invites (email goes to the test mail sink)
  await a.goto(B+'/admin/assessment-view.php?id='+id); ok(await a.locator('button[value=wa_invite]').isEnabled(),'once invited, the WhatsApp button is on');
  const [pop]=await Promise.all([ctx.waitForEvent('page'),a.click('button[value=wa_invite]')]); await pop.waitForURL(/wa\.me/,{timeout:8000}).catch(()=>{});

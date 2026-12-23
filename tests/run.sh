@@ -16,7 +16,7 @@ code=$(curl -s -m 120 -o /dev/null -w "%{http_code}" localhost:8099/partner); ec
 echo "== 3. Public pages answer"
 for u in / /about /services /training /contact /signin /partner /tutor /staffs /student-login /admin/login; do c=$(curl -s -m 60 -o /dev/null -w "%{http_code}" "localhost:8099$u"); echo "$c $u"; [ "$c" = 200 ] || { echo "FAIL $u"; exit 1; }; done
 echo "== 4. Browser tests"; fail=0
-for t in tests/e2e/0*.js; do
+for t in tests/e2e/[0-9]*.js; do
   echo "-- $t"; timeout 240 node "$t" > /tmp/empre-e2e.out 2>&1; rc=$?
   grep -v "^PASS" /tmp/empre-e2e.out; echo "passed: $(grep -c '^PASS' /tmp/empre-e2e.out)"
   if [ $rc != 0 ] || grep -q "^FAIL" /tmp/empre-e2e.out || ! grep -q "^PASS" /tmp/empre-e2e.out; then echo "!! $t FAILED (exit $rc)"; fail=1; fi

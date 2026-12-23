@@ -7,12 +7,14 @@ const SCH_SECTIONS = ['verbal' => 'Verbal', 'quantitative' => 'Quantitative', 'c
 const SCH_DEFAULTS = [
     'dates_on' => '1', 'open_date' => '2026-12-23', 'close_date' => '2027-01-22', 'late_close_date' => '2027-01-30',
     'cutoff' => '40', 'minutes' => '60', 'per_section' => '15', 'mix_beg' => '40', 'mix_int' => '33', 'mix_dif' => '27', 'shuffle' => '1', 'link_days' => '15', 'apply_cap' => '500',
-    'waitlist_url' => '', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
+    'waitlist_url' => '', 'group_url' => 'https://chat.whatsapp.com/E77U9jOeeKe62JehFPU1zt', 'fallback' => 'direct', 'support_email' => 'empretechnologies@gmail.com', 'orientation' => '10 February 2027',
 ];
 function sch(string $k): string {
     $v = qv("SELECT v FROM settings WHERE k=?", ['sch_' . $k]);
     return ($v !== false && $v !== null && $v !== '') ? (string)$v : (SCH_DEFAULTS[$k] ?? '');
 }
+/** The scholars WhatsApp group link. An empty setting means "use the default", so "none" is stored when an admin clears it on purpose. */
+function sch_group_url(): string { $v = trim(sch('group_url')); return $v === 'none' ? '' : $v; }
 function sch_set(string $k, string $v): void { save_setting('sch_' . $k, $v); }
 
 function scholarship_schema(PDO $pdo): void {
@@ -353,8 +355,10 @@ function sch_invite_text(array $a, array $course, string $exp, string $step1, in
     $lead = !empty($a['exception']) || $a['score'] === null
         ? "Congratulations! Our team has selected you for the Empre Technologies Academy scholarship, and you have been offered a place on {$course['title']}. You do not need to take the assessment.\n\n"
         : "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n";
+    $grp = sch_group_url();
     return $lead
         . "Here is what to do next:\n$step1\n2. Sign in to your student portal.\n3. $feeLine\n\n"
+        . ($grp !== '' ? "Please also join the Empre scholars WhatsApp group. Updates and announcements are shared there:\n$grp\n\n" : '')
         . "This link is for you only and stays valid for $days days, until " . dt($exp, 'j F Y') . ". If it expires, contact us and we will send a new one.\n\n"
         . "Classes begin with an orientation on " . sch('orientation') . ". We are glad to have you.";
 }

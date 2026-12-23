@@ -13,6 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $o = $date('open_date'); $c = $date('close_date'); $l = $date('late_close_date');
     if ($o && $c && $l && !($o <= $c && $c <= $l)) $err[] = 'Dates must run in order: opens, closes, late registration ends.';
     $url = trim(post('waitlist_url', 300)); if ($url !== '' && !preg_match('~^https?://~i', $url)) $err[] = 'The WhatsApp group link must start with https://';
+    $gurl = trim(post('group_url', 300)); if ($gurl !== '' && !preg_match('~^https://~i', $gurl)) $err[] = 'The scholars WhatsApp group link must start with https://';
     $se = trim(post('support_email', 120)); if ($se !== '' && !filter_var($se, FILTER_VALIDATE_EMAIL)) $err[] = 'Enter a valid support email.';
     if ($err) flash(implode(' ', array_unique($err)), 'fail');
     else {
@@ -20,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         sch_set('dates_on', post('dates_on', 1) === '1' ? '1' : '0'); sch_set('open_date', $o); sch_set('close_date', $c); sch_set('late_close_date', $l);
         sch_set('cutoff', (string)max(0, min(100, (int)post('cutoff', 3)))); sch_set('minutes', (string)max(5, min(240, (int)post('minutes', 4)))); sch_set('per_section', (string)max(1, min(30, (int)post('per_section', 3)))); foreach (['mix_beg', 'mix_int', 'mix_dif'] as $mk) sch_set($mk, (string)max(0, min(100, (int)post($mk, 3))));
         sch_set('link_days', (string)max(1, min(90, (int)post('link_days', 3)))); sch_set('apply_cap', (string)max(0, (int)post('apply_cap', 6)));
-        sch_set('waitlist_url', $url); sch_set('support_email', $se); sch_set('orientation', line(post('orientation', 60)));
+        sch_set('waitlist_url', $url); sch_set('group_url', $gurl === '' ? 'none' : $gurl); sch_set('support_email', $se); sch_set('orientation', line(post('orientation', 60)));
         foreach ($courses as $c2) { $v = trim(post('cut_' . $c2['id'], 3)); run("UPDATE courses SET assess_cutoff=? WHERE id=?", [$v === '' ? null : max(0, min(100, (int)$v)), $c2['id']]); }
         log_act('settings', 0, 'Scholarship intake settings updated'); flash('Intake settings saved.');
     }
@@ -57,6 +58,7 @@ $lab = ['off' => 'Off', 'before' => 'Not open yet', 'open' => 'Open', 'late' => 
   <?php foreach ($courses as $c): ?><div class="row" style="align-items:center"><div style="flex:3"><?= e($c['title']) ?></div><div class="f" style="flex:1;margin:0"><input type="number" name="cut_<?= $c['id'] ?>" min="0" max="100" value="<?= e((string)$c['assess_cutoff']) ?>" placeholder="<?= (int)sch('cutoff') ?>"></div></div><?php endforeach; ?></div>
 <div class="card" style="margin:0"><h3>Emails and support</h3>
   <div class="f"><label>Orientation date (shown in the congratulation email)</label><input name="orientation" value="<?= e(sch('orientation')) ?>"></div>
+  <div class="f"><label>Scholars WhatsApp group link<?= tip('Shown in the congratulation email, in the WhatsApp message and on the welcome page after enrolling, so selected applicants can join and get updates. Leave empty to hide it.') ?></label><input name="group_url" value="<?= e(sch_group_url()) ?>" placeholder="https://chat.whatsapp.com/…"></div>
   <div class="f"><label>Waitlist WhatsApp group link</label><input name="waitlist_url" value="<?= e(sch('waitlist_url')) ?>" placeholder="https://chat.whatsapp.com/…"><small class="muted">Waitlist emails show a “Join the WhatsApp group” button when this is filled in.</small></div>
   <div class="f"><label>Support email (gets every help request)</label><input type="email" name="support_email" value="<?= e(sch('support_email')) ?>"></div></div>
 <div style="grid-column:1/-1"><button class="btn">Save intake settings</button> <a class="btn ghost" href="learning-settings.php">Fee, bank and open/closed switch →</a></div></form>

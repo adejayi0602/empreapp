@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../lib/admin_ui.php'; require_admin(); require_perm('assess.manage');
-$me = admin_user()['name'] ?? 'Admin'; $id = (int)($_GET['id'] ?? 0);
+$me = admin_user()['name'] ?? 'Admin'; $id = (int)($_GET['id'] ?? 0); $editErr = []; $editOpen = false; $ev = null;
 $a = q1("SELECT a.*, c.title ctitle FROM sch_applicants a JOIN courses c ON c.id=a.course_id WHERE a.id=?", [$id]); if (!$a) { flash('Applicant not found.', 'fail'); redirect('assessments.php'); }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $act = post('action', 20); $back = 'assessment-view.php?id=' . $id;
@@ -12,8 +12,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif ($act === 'resend_assess') { sch_send_assess_link($a); flash('Assessment link emailed again.'); }
     elseif ($act === 'extra_time') { $m = max(0, min(120, (int)post('extra_minutes', 4))); run("UPDATE sch_applicants SET extra_minutes=?, updated_at=? WHERE id=?", [$m, now(), $id]); log_act('scholarship', $id, "Extra time set to $m minutes (reasonable adjustment) by $me"); flash($m ? "Extra time of $m minutes saved. It applies the next time the assessment is started (use Reopen if they have already started)." : 'Extra time removed.'); }
     elseif ($act === 'delete') { if (!is_super()) { flash('Only the Super Admin can delete an applicant.', 'fail'); } else { sch_delete_applicant($id, $me); flash('Applicant and all their assessment data deleted.'); redirect('assessments.php'); } }
+    elseif ($act === 'edit') {
+        $ev = []; foreach (['name', 'age', 'sex', 'location', 'email', 'phone', 'course_id'] as $k) $ev[$k] = line(post($k, 120));
+        $ev['laptop'] = post('laptop') === '1'; $ev['internet'] = post('internet') === '1';
+        $res = sch_edit_applicant($a, $ev, $me); $editErr = $res['errors'];
+        if ($editErr) { $editOpen = true; }   // stay on the page with the typed values and the problems shown
+        else {
+            flash($res['changed'] ? 'Details updated (' . implode(', ', $res['changed']) . ').' . (in_array('email', $res['changed'], true) && $a['status'] !== 'Invited' ? ' The assessment link was sent to the old email, so use Resend assessment link to send it to the new one.' : '') : 'No changes to save.');
+            redirect($back);
+        }
+    }
     elseif ($act === 'notes') { run("UPDATE sch_applicants SET notes=?, updated_at=? WHERE id=?", [trim(post('notes', 1500)), now(), $id]); flash('Notes saved.'); }
-    redirect($back);
+    if (empty($editErr)) redirect($back);
 }
 $cut = sch_cutoff((int)$a['course_id']); $has = $a['score'] !== null; $pass = $has && sch_passed($a);
 $att = q("SELECT * FROM sch_attempts WHERE applicant_id=? ORDER BY id DESC", [$id]);
@@ -34,7 +44,26 @@ admin_head('Applicant ' . $a['code'], 'assess'); ?>
 <tr><td class="muted">Consent</td><td><?= $a['consent_at'] ? '✅ Terms and privacy notice accepted ' . e(dt($a['consent_at'], 'j M Y, g:ia')) : '<span class="muted">Not recorded (applied before consent was collected)</span>' ?></td></tr>
 <?php if ($dupes): ?><tr><td class="muted">⚠ Possible duplicate</td><td><?php foreach ($dupes as $d): ?><a href="assessment-view.php?id=<?= (int)$d['id'] ?>"><?= e($d['code']) ?></a> (<?= e($d['name']) ?>) <?php endforeach; ?><span class="muted small">same phone number or email</span></td></tr><?php endif; ?>
 <tr><td class="muted">Laptop and internet</td><td><?= $a['laptop'] && $a['internet'] ? '✅ Confirmed on the form. <span class="muted small">Verify before approving payment.</span>' : '❌ Not confirmed' ?></td></tr>
-<?php if ($a['student_id']): ?><tr><td class="muted">Student record</td><td><a href="student.php?id=<?= (int)$a['student_id'] ?>">Open student →</a></td></tr><?php endif; ?></tbody></table></div>
+<?php if ($a['student_id']): ?><tr><td class="muted">Student record</td><td><a href="student.php?id=<?= (int)$a['student_id'] ?>">Open student →</a></td></tr><?php endif; ?></tbody></table>
+<?php if (sch_can_edit($a)):
+  $ev = $ev ?? ['name' => $a['name'], 'age' => (string)$a['age'], 'sex' => $a['sex'], 'location' => $a['location'], 'email' => $a['email'], 'phone' => $a['phone'], 'course_id' => (string)$a['course_id'], 'laptop' => (bool)$a['laptop'], 'internet' => (bool)$a['internet']];
+  $ce = sch_course_editable($a); $er = fn($k) => !empty($editErr[$k]) ? '<div class="small" style="color:#b3261e">' . e($editErr[$k]) . '</div>' : '';
+  $cl = q("SELECT id,title FROM courses WHERE active=1 OR id=? ORDER BY title", [(int)$a['course_id']]); ?>
+<details <?= $editOpen ? 'open' : '' ?> style="margin-top:12px"><summary class="btn ghost sm" style="display:inline-block;cursor:pointer">✏️ Edit details</summary>
+<form method="post" style="margin-top:10px"><div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><b>Edit applicant details</b><?= tip('Correct a mistake in what the applicant typed. Available until they become a student. Every change is recorded in History.') ?></div><?= csrf_field() ?><input type="hidden" name="action" value="edit"><?= $er('form') ?>
+<div class="f"><label>Full name</label><input name="name" value="<?= e($ev['name']) ?>" required><?= $er('name') ?></div>
+<div class="grid g2" style="gap:10px"><div class="f"><label>Age</label><input name="age" type="number" min="10" max="99" value="<?= e($ev['age']) ?>" required><?= $er('age') ?></div>
+<div class="f"><label>Sex</label><select name="sex"><?php foreach (SEXES as $x): ?><option <?= $ev['sex'] === $x ? 'selected' : '' ?>><?= e($x) ?></option><?php endforeach; ?></select><?= $er('sex') ?></div></div>
+<div class="f"><label>Location (city / state)</label><input name="location" value="<?= e($ev['location']) ?>" required><?= $er('location') ?></div>
+<div class="grid g2" style="gap:10px"><div class="f"><label>Email</label><input name="email" type="email" value="<?= e($ev['email']) ?>" required><?= $er('email') ?></div>
+<div class="f"><label>Phone</label><input name="phone" value="<?= e($ev['phone']) ?>" required><?= $er('phone') ?></div></div>
+<div class="f"><label>Course<?= $ce ? '' : tip('The course is locked once the applicant has started the assessment, because the questions and the cut-off depend on it.') ?></label>
+<?php if ($ce): ?><select name="course_id"><?php foreach ($cl as $c): ?><option value="<?= (int)$c['id'] ?>" <?= (string)$ev['course_id'] === (string)$c['id'] ? 'selected' : '' ?>><?= e($c['title']) ?></option><?php endforeach; ?></select><?= $er('course_id') ?>
+<?php else: ?><input value="<?= e($a['ctitle']) ?>" disabled><input type="hidden" name="course_id" value="<?= (int)$a['course_id'] ?>"><?php endif; ?></div>
+<div style="display:flex;gap:18px;flex-wrap:wrap;margin:6px 0"><label><input type="checkbox" name="laptop" value="1" <?= $ev['laptop'] ? 'checked' : '' ?>> Has a laptop or computer</label><label><input type="checkbox" name="internet" value="1" <?= $ev['internet'] ? 'checked' : '' ?>> Has reliable internet</label></div>
+<button class="btn">Save changes</button></form></details>
+<?php endif; ?>
+</div>
 <div class="card" style="margin:0"><h3>Score</h3>
 <?php if ($has): ?><div style="font-size:44px;font-weight:800;color:<?= $pass ? '#1A7F4B' : '#b3261e' ?>"><?= e(rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.')) ?>%</div>
 <p><?= (int)$a['correct'] ?> of <?= (int)$a['total'] ?> correct · cut-off for this course <b><?= $cut ?>%</b> · <b><?= $pass ? 'above the cut-off' : 'below the cut-off' ?></b></p>

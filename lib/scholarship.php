@@ -348,17 +348,21 @@ function sch_reopen(int $id, string $by): void {
 }
 
 /* ---------- invitations ---------- */
+/** The opening congratulation sentence, shared by the email and the WhatsApp message. */
+function sch_invite_lead(array $a, array $course): string {
+    return !empty($a['exception']) || $a['score'] === null
+        ? "Congratulations! Our team has selected you for the Empre Technologies Academy scholarship, and you have been offered a place on {$course['title']}. You do not need to take the assessment."
+        : "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.";
+}
 /** The body of the congratulation message, shared by the email and the WhatsApp message so they always say the same thing. $step1 is the first step, worded for the channel. */
 function sch_invite_text(array $a, array $course, string $exp, string $step1, int $days): string {
     $fee = course_fee($course, true);
     $feeLine = $fee > 0 ? "Pay the application fee of " . money($fee) . " on the portal. Please pay only through the portal, after you sign in, using the bank details shown there. Your tuition is fully waived, and your portal unlocks once our team confirms your payment." : "Your tuition is fully waived, and our team will unlock your portal after you sign in.";
-    $lead = !empty($a['exception']) || $a['score'] === null
-        ? "Congratulations! Our team has selected you for the Empre Technologies Academy scholarship, and you have been offered a place on {$course['title']}. You do not need to take the assessment.\n\n"
-        : "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n";
+    $lead = sch_invite_lead($a, $course) . "\n\n";
     $grp = sch_group_url();
     return $lead
         . "Here is what to do next:\n$step1\n2. Sign in to your student portal.\n3. $feeLine\n\n"
-        . ($grp !== '' ? "Please also join the Empre scholars WhatsApp group. Updates and announcements are shared there:\n$grp\n\n" : '')
+        . ($grp !== '' ? "Please also join the Empre scholars WhatsApp group. It is where we share information and answer your questions:\n$grp\n\n" : '')
         . "This link is for you only and stays valid for $days days, until " . dt($exp, 'j F Y') . ". If it expires, contact us and we will send a new one.\n\n"
         . "Classes begin with an orientation on " . sch('orientation') . ". We are glad to have you.";
 }
@@ -371,13 +375,15 @@ function sch_wa_number(string $phone): string {
 }
 /** Is the applicant's enrolment link still usable? */
 function sch_invite_live(array $a): bool { return ($a['status'] ?? '') === 'Invited' && !empty($a['token']) && !empty($a['token_expires']) && strtotime((string)$a['token_expires']) >= time(); }
-/** wa.me address that opens the applicant's WhatsApp chat with the same congratulation message and their personal enrolment link, ready to send. '' if there is no live link or no usable number. */
+/** wa.me address that opens the applicant's WhatsApp chat with a short congratulation message that sends them to their email for the next steps, ready to send. '' if there is no live link or no usable number. */
 function sch_wa_invite_url(array $a): string {
     $num = sch_wa_number((string)$a['phone']); $course = q1("SELECT * FROM courses WHERE id=?", [(int)$a['course_id']]);
     if ($num === '' || !$course || !sch_invite_live($a)) return '';
-    $days = max(1, (int)ceil((strtotime((string)$a['token_expires']) - time()) / 86400)); $first = explode(' ', trim((string)$a['name']))[0];
-    $msg = "*You are selected, $first!*\n\n" . sch_invite_text($a, $course, (string)$a['token_expires'],
-        "1. Open this link to complete your enrolment. Your details are already filled in. You only choose a password:\n" . sch_url('enroll.php?t=' . $a['token']), $days);
+    $first = explode(' ', trim((string)$a['name']))[0]; $grp = sch_group_url();
+    // Short on purpose: the enrolment link and the full steps go by email, so WhatsApp just congratulates and points them there.
+    $msg = "*You are selected, $first!*\n\n" . sch_invite_lead($a, $course) . "\n\n"
+        . "Please check your email (" . $a['email'] . ") for the next steps in your application. Look in your spam folder if you do not see it."
+        . ($grp !== '' ? "\n\nPlease join the Empre scholars WhatsApp group. It is where we share information and answer your questions:\n$grp" : '');
     return 'https://wa.me/' . $num . '?text=' . rawurlencode($msg);
 }
 function sch_invite(int $id, string $by): bool {

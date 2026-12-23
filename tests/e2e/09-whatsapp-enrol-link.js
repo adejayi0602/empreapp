@@ -16,11 +16,13 @@ const php=(code)=>execFileSync('php',['-r','$_SERVER["REQUEST_METHOD"]="GET"; ch
  const [pop]=await Promise.all([ctx.waitForEvent('page'),a.click('button[value=wa_invite]')]); await pop.waitForURL(/wa\.me/,{timeout:8000}).catch(()=>{});
  const u=pop.url(); ok(u.startsWith('https://wa.me/2348033334444?text='),'opens the applicant\'s WhatsApp chat (234…): '+u.slice(0,40));
  const msg=decodeURIComponent(u.split('?text=')[1]); const tok=php('echo q1("SELECT token FROM sch_applicants WHERE id='+id+'")["token"];');
- ok(msg.includes('You are selected, Wale!')&&msg.includes('enroll')&&msg.includes('t='+tok),'message greets by first name and carries the personal enrolment link');
- ok(msg.includes('Sign in to your student portal')&&msg.includes('tuition is fully waived')&&msg.includes('Classes begin with an orientation'),'message has the same steps as the email');
+ ok(msg.startsWith('*You are selected, Wale!*\n\nCongratulations!')&&msg.includes('selected'),'message opens with "You are selected, <first name>!" and the congratulation line');
+ ok(msg.includes('check your email (wale.wa@x.com) for the next steps in your application'),'it then asks them to check their email for the next steps');
+ ok(msg.includes('join the Empre scholars WhatsApp group')&&msg.includes('share information and answer your questions')&&msg.includes('chat.whatsapp.com/'),'it asks them to join the WhatsApp group for information and questions');
+ ok(!msg.includes('t='+tok),'the personal enrolment link stays in the email, not in WhatsApp');
  const mail=php('$m=q1("SELECT body_text FROM mail_log WHERE to_email=\'wale.wa@x.com\' AND subject LIKE \'Congratulations%\' ORDER BY id DESC LIMIT 1"); echo $m? $m["body_text"]:"";'); 
  ok(mail.includes('1. Use the button below to complete your enrolment')&&mail.includes('Sign in to your student portal'),'the email still goes out with the same wording');
- await a.goto(B+'/admin/assessment-view.php?id='+id); ok((await a.textContent('body')).includes('Enrolment link opened in WhatsApp by'),'opening it is recorded in History');
+ await a.goto(B+'/admin/assessment-view.php?id='+id); ok((await a.textContent('body')).includes('WhatsApp congratulation message opened by'),'opening it is recorded in History');
  // list view button
  await a.goto(B+'/admin/assessments.php'); ok(await a.locator('button[value=wa_invite]').count()>=1,'the applicants list has a WhatsApp button for invited applicants');
  // expired link and bad number switch it off

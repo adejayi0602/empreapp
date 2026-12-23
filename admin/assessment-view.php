@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $u = sch_wa_invite_url($a);
         if ($u === '') { flash(sch_wa_number((string)$a['phone']) === '' ? 'This phone number cannot be used for WhatsApp. Edit the details to correct it.' : 'There is no live enrolment link to send. Use Send congratulation email first.', 'fail'); }
         else {   // a same-site page that hands over to WhatsApp: the site's security policy does not let a form redirect straight to another site
-            log_act('scholarship', $id, 'Enrolment link opened in WhatsApp by ' . $me);
+            log_act('scholarship', $id, 'WhatsApp congratulation message opened by ' . $me);
             echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opening WhatsApp</title><meta http-equiv="refresh" content="0;url=' . e($u) . '"></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:60px 20px"><p>Opening WhatsApp for ' . e($a['name']) . '…</p><p><a href="' . e($u) . '" style="display:inline-block;background:#25D366;color:#073b1d;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700">Open WhatsApp</a></p></body></html>'; exit;
         }
     }
@@ -82,7 +82,7 @@ admin_head('Applicant ' . $a['code'], 'assess'); ?>
 <?php if ($a['status'] !== 'Enrolled'): ?>
 <button class="btn" name="action" value="invite" <?= $has ? '' : 'disabled' ?> onclick="return confirm('Send the congratulation email with an enrol link<?= $has && !$pass ? ' (this applicant is BELOW the cut-off)' : '' ?>?')">🎉 <?= $a['status'] === 'Invited' ? 'Send a new enrol link' : 'Send congratulation + enrol link' ?></button>
 <button class="btn" style="background:#F77F00;border-color:#F77F00" name="action" value="exempt" onclick="return confirm('Skip the assessment, mark this applicant as Exception and email an enrol link?')">⭐ Exempt &amp; invite<?= !empty($a['referred']) ? ' (referred)' : '' ?></button>
-<button class="btn" style="background:#25D366;border-color:#25D366;color:#073b1d" name="action" value="wa_invite" formtarget="_blank" <?= sch_wa_invite_url($a) !== '' ? '' : 'disabled' ?>>💬 Send enrolment link on WhatsApp</button><?= tip('Opens WhatsApp with the same congratulation message and this applicant\'s personal enrolment link, ready to send. Available once they have been invited and the link has not expired.') ?>
+<button class="btn" style="background:#25D366;border-color:#25D366;color:#073b1d" name="action" value="wa_invite" formtarget="_blank" <?= sch_wa_invite_url($a) !== '' ? '' : 'disabled' ?>>💬 Notify on WhatsApp</button><?= tip('Opens WhatsApp with a short congratulation message asking this applicant to check their email for the next steps (the enrolment link is in that email). Available once they have been invited and the link has not expired.') ?>
 <button class="btn ghost" name="action" value="waitlist" <?= $a['status'] !== 'Invited' ? '' : 'disabled' ?>>⏳ Move to waitlist</button>
 <?php if ($a['status'] === 'Waitlisted'): ?><button class="btn ghost" name="action" value="waitlist_resend">📧 Resend waitlist email</button><?php endif; ?>
 <button class="btn ghost" name="action" value="reopen" onclick="return confirm('Void the current attempt and let this applicant sit the assessment again?')">🔄 Reopen assessment (retake)</button>

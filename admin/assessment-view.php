@@ -6,6 +6,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check(); $act = post('action', 20); $back = 'assessment-view.php?id=' . $id;
     if ($act === 'invite') { if ($a['score'] === null) flash('This applicant has not finished the assessment yet.', 'fail'); elseif (sch_invite($id, $me)) flash('Congratulation email sent with a fresh ' . (int)sch('link_days') . '-day enrol link.'); else flash('Could not send.', 'fail'); }
     elseif ($act === 'exempt') { if (sch_exempt($id, $me, trim(post('note', 200)))) flash('Marked as Exception. The congratulation email with an enrol link has been sent, and the assessment is skipped.'); else flash('Could not exempt this applicant.', 'fail'); }
+    elseif ($act === 'wa_invite') {   // opens WhatsApp with the enrolment message ready; the admin presses Send there
+        $u = sch_wa_invite_url($a);
+        if ($u === '') { flash(sch_wa_number((string)$a['phone']) === '' ? 'This phone number cannot be used for WhatsApp. Edit the details to correct it.' : 'There is no live enrolment link to send. Use Send congratulation email first.', 'fail'); }
+        else {   // a same-site page that hands over to WhatsApp: the site's security policy does not let a form redirect straight to another site
+            log_act('scholarship', $id, 'Enrolment link opened in WhatsApp by ' . $me);
+            echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opening WhatsApp</title><meta http-equiv="refresh" content="0;url=' . e($u) . '"></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:60px 20px"><p>Opening WhatsApp for ' . e($a['name']) . '…</p><p><a href="' . e($u) . '" style="display:inline-block;background:#25D366;color:#073b1d;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700">Open WhatsApp</a></p></body></html>'; exit;
+        }
+    }
     elseif ($act === 'waitlist_resend') { if (sch_waitlist_resend($id, $me)) flash('Waitlist email sent again.'); else flash('This applicant is not on the waitlist.', 'fail'); }
     elseif ($act === 'waitlist') { if (sch_waitlist($id, $me)) flash('Moved to the waitlist and emailed.'); else flash('Could not waitlist this applicant.', 'fail'); }
     elseif ($act === 'reopen') { sch_reopen($id, $me); flash('Assessment reopened. The applicant has been emailed a fresh link.'); }
@@ -74,6 +82,7 @@ admin_head('Applicant ' . $a['code'], 'assess'); ?>
 <?php if ($a['status'] !== 'Enrolled'): ?>
 <button class="btn" name="action" value="invite" <?= $has ? '' : 'disabled' ?> onclick="return confirm('Send the congratulation email with an enrol link<?= $has && !$pass ? ' (this applicant is BELOW the cut-off)' : '' ?>?')">🎉 <?= $a['status'] === 'Invited' ? 'Send a new enrol link' : 'Send congratulation + enrol link' ?></button>
 <button class="btn" style="background:#F77F00;border-color:#F77F00" name="action" value="exempt" onclick="return confirm('Skip the assessment, mark this applicant as Exception and email an enrol link?')">⭐ Exempt &amp; invite<?= !empty($a['referred']) ? ' (referred)' : '' ?></button>
+<button class="btn" style="background:#25D366;border-color:#25D366;color:#073b1d" name="action" value="wa_invite" formtarget="_blank" <?= sch_wa_invite_url($a) !== '' ? '' : 'disabled' ?>>💬 Send enrolment link on WhatsApp</button><?= tip('Opens WhatsApp with the same congratulation message and this applicant\'s personal enrolment link, ready to send. Available once they have been invited and the link has not expired.') ?>
 <button class="btn ghost" name="action" value="waitlist" <?= $a['status'] !== 'Invited' ? '' : 'disabled' ?>>⏳ Move to waitlist</button>
 <?php if ($a['status'] === 'Waitlisted'): ?><button class="btn ghost" name="action" value="waitlist_resend">📧 Resend waitlist email</button><?php endif; ?>
 <button class="btn ghost" name="action" value="reopen" onclick="return confirm('Void the current attempt and let this applicant sit the assessment again?')">🔄 Reopen assessment (retake)</button>

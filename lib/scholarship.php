@@ -346,20 +346,43 @@ function sch_reopen(int $id, string $by): void {
 }
 
 /* ---------- invitations ---------- */
+/** The body of the congratulation message, shared by the email and the WhatsApp message so they always say the same thing. $step1 is the first step, worded for the channel. */
+function sch_invite_text(array $a, array $course, string $exp, string $step1, int $days): string {
+    $fee = course_fee($course, true);
+    $feeLine = $fee > 0 ? "Pay the application fee of " . money($fee) . " on the portal. Please pay only through the portal, after you sign in, using the bank details shown there. Your tuition is fully waived, and your portal unlocks once our team confirms your payment." : "Your tuition is fully waived, and our team will unlock your portal after you sign in.";
+    $lead = !empty($a['exception']) || $a['score'] === null
+        ? "Congratulations! Our team has selected you for the Empre Technologies Academy scholarship, and you have been offered a place on {$course['title']}. You do not need to take the assessment.\n\n"
+        : "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n";
+    return $lead
+        . "Here is what to do next:\n$step1\n2. Sign in to your student portal.\n3. $feeLine\n\n"
+        . "This link is for you only and stays valid for $days days, until " . dt($exp, 'j F Y') . ". If it expires, contact us and we will send a new one.\n\n"
+        . "Classes begin with an orientation on " . sch('orientation') . ". We are glad to have you.";
+}
+/** A phone number in the form wa.me needs (digits, with the country code). Nigerian 080... numbers become 23480...; returns '' if it cannot be used. */
+function sch_wa_number(string $phone): string {
+    $d = preg_replace('/\D+/', '', $phone);
+    if (preg_match('/^0\d{10}$/', $d)) $d = '234' . substr($d, 1);
+    elseif (preg_match('/^2340\d{10}$/', $d)) $d = '234' . substr($d, 4);
+    return strlen($d) >= 10 && strlen($d) <= 15 ? $d : '';
+}
+/** Is the applicant's enrolment link still usable? */
+function sch_invite_live(array $a): bool { return ($a['status'] ?? '') === 'Invited' && !empty($a['token']) && !empty($a['token_expires']) && strtotime((string)$a['token_expires']) >= time(); }
+/** wa.me address that opens the applicant's WhatsApp chat with the same congratulation message and their personal enrolment link, ready to send. '' if there is no live link or no usable number. */
+function sch_wa_invite_url(array $a): string {
+    $num = sch_wa_number((string)$a['phone']); $course = q1("SELECT * FROM courses WHERE id=?", [(int)$a['course_id']]);
+    if ($num === '' || !$course || !sch_invite_live($a)) return '';
+    $days = max(1, (int)ceil((strtotime((string)$a['token_expires']) - time()) / 86400)); $first = explode(' ', trim((string)$a['name']))[0];
+    $msg = "*You are selected, $first!*\n\n" . sch_invite_text($a, $course, (string)$a['token_expires'],
+        "1. Open this link to complete your enrolment. Your details are already filled in. You only choose a password:\n" . sch_url('enroll.php?t=' . $a['token']), $days);
+    return 'https://wa.me/' . $num . '?text=' . rawurlencode($msg);
+}
 function sch_invite(int $id, string $by): bool {
     $a = q1("SELECT * FROM sch_applicants WHERE id=?", [$id]); if (!$a || $a['status'] === 'Enrolled') return false;
     $course = q1("SELECT * FROM courses WHERE id=?", [$a['course_id']]); if (!$course) return false;
     $token = bin2hex(random_bytes(20)); $days = max(1, (int)sch('link_days')); $exp = date('Y-m-d H:i:s', strtotime("+$days days"));
     run("UPDATE sch_applicants SET status='Invited', token=?, token_expires=?, invited_at=?, invites=invites+1, updated_at=? WHERE id=?", [$token, $exp, now(), now(), $id]);
-    $fee = course_fee($course, true); $first = explode(' ', $a['name'])[0];
-    $feeLine = $fee > 0 ? "Pay the application fee of " . money($fee) . " on the portal. Please pay only through the portal, after you sign in, using the bank details shown there. Your tuition is fully waived, and your portal unlocks once our team confirms your payment." : "Your tuition is fully waived, and our team will unlock your portal after you sign in.";
-    $lead = !empty($a['exception']) || $a['score'] === null
-        ? "Congratulations! Our team has selected you for the Empre Technologies Academy scholarship, and you have been offered a place on {$course['title']}. You do not need to take the assessment.\n\n"
-        : "Congratulations! You scored " . rtrim(rtrim(number_format((float)$a['score'], 1), '0'), '.') . "% in the Empre Technologies Academy scholarship assessment, and you have been selected for {$course['title']}.\n\n";
-    $text = $lead
-        . "Here is what to do next:\n1. Use the button below to complete your enrolment. Your details are already filled in. You only choose a password.\n2. Sign in to your student portal.\n3. $feeLine\n\n"
-        . "This link is for you only and stays valid for $days days, until " . dt($exp, 'j F Y') . ". If it expires, contact us and we will send a new one.\n\n"
-        . "Classes begin with an orientation on " . sch('orientation') . ". We are glad to have you.";
+    $first = explode(' ', $a['name'])[0];
+    $text = sch_invite_text($a, $course, $exp, '1. Use the button below to complete your enrolment. Your details are already filled in. You only choose a password.', $days);
     $ok = sch_mail($a['email'], 'Congratulations! You have been selected: Empre scholarship (' . $a['code'] . ')', 'You are selected, ' . $first . '!', $text, 'Complete my enrolment', sch_url('enroll.php?t=' . $token), 'good');
     log_act('scholarship', $id, 'Congratulation email ' . ($ok ? 'sent' : 'FAILED') . ' by ' . $by);
     return true;

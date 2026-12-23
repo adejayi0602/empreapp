@@ -86,7 +86,7 @@ $tile = fn($n, $l, $c = '#373434') => '<div class="card" style="margin:0;text-al
 <td class="num"><?= $has ? '<b>' . e(rtrim(rtrim(number_format((float)$r['score'], 1), '0'), '.')) . '%</b><br><span class="muted small">' . (int)$r['correct'] . '/' . (int)$r['total'] . '</span>' : '—' ?></td>
 <td><?= $has ? ($pass ? '<span class="b b-active">Above ' . (int)$r['cut'] . '%</span>' : '<span class="b b-cancelled">Below ' . (int)$r['cut'] . '%</span>') : '<span class="muted small">no score</span>' ?></td>
 <td><?= sch_status_badge($r) ?></td><td class="muted small"><?= e(dt($r['applied_at'])) ?></td>
-<td class="num"><a class="btn sm ghost" href="assessment-view.php?id=<?= $r['id'] ?>">Open</a></td></tr>
+<td class="num"><?php if (sch_wa_invite_url($r) !== ''): ?><button class="btn sm" style="background:#25D366;border-color:#25D366;color:#073b1d" formaction="assessment-view.php?id=<?= (int)$r['id'] ?>" formtarget="_blank" name="action" value="wa_invite" title="Send the enrolment link on WhatsApp" aria-label="Send the enrolment link on WhatsApp">💬</button> <?php endif; ?><a class="btn sm ghost" href="assessment-view.php?id=<?= $r['id'] ?>">Open</a></td></tr>
 <?php endforeach; if (!$rows): ?><tr><td colspan="8" class="muted">No applicants match.</td></tr><?php endif; ?></tbody></table></div></form>
 <script>function chk(m){var n=document.querySelectorAll('.pick:checked').length;if(!n){alert('Tick at least one applicant first.');return false}return confirm(m+' ('+n+' selected)')}
 document.getElementById('all').addEventListener('change',function(e){document.querySelectorAll('.pick').forEach(function(c){c.checked=e.target.checked})});</script>

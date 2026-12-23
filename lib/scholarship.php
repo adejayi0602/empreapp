@@ -215,6 +215,43 @@ function sch_create_applicant(array $v, bool $late): array {
     log_act('scholarship', $id, 'Application ' . $code . ' received');
     return ['id' => $id, 'code' => $code, 'akey' => $akey];
 }
+/** Can an admin still edit this applicant? Only until they have become a student. */
+function sch_can_edit(array $a): bool { return ($a['status'] ?? '') !== 'Enrolled' && empty($a['student_id']); }
+/** The course can change only before the assessment has been started, because the questions and cut-off depend on it. */
+function sch_course_editable(array $a): bool { return $a['score'] === null && !q1("SELECT id FROM sch_attempts WHERE applicant_id=? LIMIT 1", [(int)$a['id']]); }
+/** Validate and save an admin's correction to an applicant's details. Returns ['errors' => [field => text], 'changed' => [labels]]. */
+function sch_edit_applicant(array $a, array $v, string $by): array {
+    $err = []; $id = (int)$a['id'];
+    if (!sch_can_edit($a)) return ['errors' => ['form' => 'This applicant has already become a student. Edit the student record instead.'], 'changed' => []];
+    if (mb_strlen($v['name']) < 3 || !str_contains($v['name'], ' ')) $err['name'] = 'Enter the full name (first and last name).';
+    if (!ctype_digit($v['age']) || (int)$v['age'] < 10 || (int)$v['age'] > 99) $err['age'] = 'Enter a valid age (10 to 99).';
+    if (!in_array($v['sex'], SEXES, true)) $err['sex'] = 'Choose an option.';
+    if (mb_strlen($v['location']) < 2) $err['location'] = 'Enter the location.';
+    if (!filter_var($v['email'], FILTER_VALIDATE_EMAIL)) $err['email'] = 'Enter a valid email address.';
+    elseif (q1("SELECT id FROM sch_applicants WHERE lower(email)=lower(?) AND id<>?", [$v['email'], $id])) $err['email'] = 'Another applicant already uses this email.';
+    elseif (q1("SELECT id FROM students WHERE lower(email)=lower(?) AND password_hash IS NOT NULL AND id<>?", [$v['email'], (int)($a['student_id'] ?: 0)])) $err['email'] = 'A student account already uses this email.';
+    if (!preg_match('/^\+?[0-9][0-9 \-()]{6,18}$/', $v['phone'])) $err['phone'] = 'Enter a valid phone number.';
+    $cid = (int)$a['course_id'];
+    if (sch_course_editable($a) && ctype_digit($v['course_id']) && (int)$v['course_id'] !== $cid) { if (q1("SELECT id FROM courses WHERE id=?", [(int)$v['course_id']])) $cid = (int)$v['course_id']; else $err['course_id'] = 'Choose a course.'; }
+    if ($err) return ['errors' => $err, 'changed' => []];
+    $new = ['name' => $v['name'], 'age' => (int)$v['age'], 'sex' => $v['sex'], 'location' => $v['location'], 'email' => $v['email'], 'phone' => $v['phone'], 'course_id' => $cid, 'laptop' => $v['laptop'] ? 1 : 0, 'internet' => $v['internet'] ? 1 : 0];
+    $labels = ['name' => 'name', 'age' => 'age', 'sex' => 'sex', 'location' => 'location', 'email' => 'email', 'phone' => 'phone', 'course_id' => 'course', 'laptop' => 'laptop', 'internet' => 'internet'];
+    $changed = []; $notes = [];
+    foreach ($new as $k => $val) if ((string)$a[$k] !== (string)$val) {
+        $changed[] = $labels[$k];
+        $notes[] = in_array($k, ['laptop', 'internet'], true) ? $labels[$k] . ' ' . ($val ? 'confirmed' : 'not confirmed')
+            : ($k === 'course_id' ? 'course: ' . (q1("SELECT title FROM courses WHERE id=?", [(int)$a['course_id']])['title'] ?? '') . ' → ' . (q1("SELECT title FROM courses WHERE id=?", [$val])['title'] ?? '') : $labels[$k] . ': ' . $a[$k] . ' → ' . $val);
+    }
+    if (!$changed) return ['errors' => [], 'changed' => []];
+    run("UPDATE sch_applicants SET name=?,age=?,sex=?,location=?,email=?,phone=?,course_id=?,laptop=?,internet=?,updated_at=? WHERE id=?", [$new['name'], $new['age'], $new['sex'], $new['location'], $new['email'], $new['phone'], $new['course_id'], $new['laptop'], $new['internet'], now(), $id]);
+    if (array_intersect($changed, ['name', 'email', 'phone'])) {   // keep the duplicate check in step with the corrected details (the old, mistyped ones stop counting)
+        run("DELETE FROM identity_keys WHERE kind='scholar' AND ref_id=? AND ktype IN ('e','p','n','i')", [$id]);
+        $st = db()->prepare("INSERT INTO identity_keys(kind,ref_id,ktype,khash,created_at) VALUES(?,?,?,?,?)"); $seen = [];
+        foreach (identity_signals(['name' => $new['name'], 'email' => $new['email'], 'phone' => $new['phone']], false) as [$t, $h]) { if (isset($seen[$t . $h])) continue; $seen[$t . $h] = 1; $st->execute(['scholar', $id, $t, $h, now()]); }
+    }
+    log_act('scholarship', $id, 'Details edited by ' . $by . ' (' . implode('; ', $notes) . ')');
+    return ['errors' => [], 'changed' => $changed];
+}
 function sch_mail(string $to, string $subject, string $headline, string $text, string $btn = '', string $url = '', string $tone = 'info', string $pill = 'Scholarship'): bool {
     $html = brand_mail_html($headline, $text, $btn, $url, $tone, $pill, '', 'You are receiving this because you applied for the Empre Technologies Academy scholarship.');
     $ok = brand_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . $url : ''));

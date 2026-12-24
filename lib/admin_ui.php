@@ -15,6 +15,7 @@ const ROLES = [
     'billing'     => ['label' => 'Level 2 · Billing Officer',   'desc' => 'View students (read-only). Manage invoices, payments and receipts only. No creating/editing students, no deleting.'],
     'intake'      => ['label' => 'Level 3 · Intake Officer',    'desc' => 'Can only add new students. No billing and no other administration.'],
     'moderator'   => ['label' => 'Moderator',                   'desc' => 'Sees every student and tutor dashboard and manages the class schedule for all courses. Cannot grade, change fees, approve, issue certificates or change settings.'],
+    'staff'       => ['label' => 'New staff · awaiting access', 'desc' => 'Joined through the staff sign-up page. Can sign in and complete their own profile only. An admin gives them a real access level to unlock features.'],
     'tutor'       => ['label' => 'Tutor',                       'desc' => 'Manages only the courses assigned to them: assessments, assignments, capstone, schedule and links, and grades only the students assigned to them.'],
 ];
 const ROLE_PERMS = [
@@ -25,6 +26,7 @@ const ROLE_PERMS = [
     'intake'      => ['students.create'],
     'moderator'   => ['teach.view', 'schedule.manage'],
     'tutor'       => ['teach.own', 'schedule.manage'],
+    'staff'       => [],
 ];
 /* Permissions only the Super Admin has (via '*'):
  *   contacts.delete · students.delete · courses.delete · billing.delete (delete invoice/payment)
@@ -53,6 +55,7 @@ function can(string $perm): bool {
 function is_super(): bool { return (admin_user()['role'] ?? '') === 'super_admin'; }
 function role_label(string $r): string { return ROLES[$r]['label'] ?? $r; }
 function home_page(): string {
+    if ((admin_user()['role'] ?? '') === 'staff') return 'my-profile.php';
     if (in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) return 'teach.php';
     return can('dashboard') ? 'index.php' : (can('students.create') ? 'student-new.php' : 'tasks.php');
 }
@@ -125,14 +128,14 @@ function admin_head(string $title, string $active = ''): void {
         }
         if (!in_array(admin_user()['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_hg'] = ['', 'Tasks & admin', -1];
     }
-    if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['tasks'] = ['tasks.php', can('tasks.viewall') ? 'Tasks' : 'My tasks', $myOpen];
-    if (!in_array($u['role'] ?? '', ['tutor', 'moderator'], true)) $nav['_h4'] = ['', 'Website & system', -1];
+    if (!in_array($u['role'] ?? '', ['tutor', 'moderator', 'staff'], true)) $nav['tasks'] = ['tasks.php', can('tasks.viewall') ? 'Tasks' : 'My tasks', $myOpen];
+    if (!in_array($u['role'] ?? '', ['tutor', 'moderator', 'staff'], true)) $nav['_h4'] = ['', 'Website & system', -1];
     if (can('assess.manage')) $nav['maillog'] = ['maillog.php', 'Email log', 0];
     if (can('settings.manage')) $nav['emailset'] = ['email-settings.php', 'Email settings', 0];
     if (can('seo.view')) $nav['seo'] = ['seo.php', 'SEO & Visibility', 0];
     if (can('services.manage')) $nav['services'] = ['services.php', 'Services', 0];
     if (is_super()) { $__sh = (function_exists('guard_health') ? guard_health() : ['level' => 'ok']); $nav['security'] = ['security.php', '🛡️ Security', in_array($__sh['level'], ['critical', 'high']) ? array_sum(array_intersect_key($__sh['open'] ?? [], ['critical' => 1, 'high' => 1])) : 0]; }
-    if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', (int)qv("SELECT COUNT(*) FROM admins WHERE status='pending'")];
+    if (can('staff.manage'))  $nav['staff']     = ['staff.php', 'Staff & access', (int)qv("SELECT COUNT(*) FROM admins WHERE status='pending' OR (role='staff' AND status='active' AND active=1)")];
     $nav['myprofile'] = ['my-profile.php', 'My profile', 0];
     $nav['mysecurity'] = ['my-security.php', 'Account security', 0];
     $nav['appearance'] = ['appearance.php', 'Appearance', 0];

@@ -53,7 +53,8 @@ $skills = q("SELECT * FROM tutor_skills WHERE admin_id=? ORDER BY kind, name", [
 $myCourses = q("SELECT c.title FROM tutor_courses t JOIN courses c ON c.id=t.course_id WHERE t.admin_id=? ORDER BY c.title", [$viewId]);
 $err = fn($k) => isset($errors[$k]) ? '<div class="flash err">' . e($errors[$k]) . '</div>' : '';
 admin_head($readonly ? 'Profile: ' . $a['name'] : 'My profile', $readonly ? 'staff' : 'myprofile');
-if ($readonly): ?><p><a href="staff.php" class="muted">← Staff &amp; access</a></p><?php endif; ?>
+if ($readonly): ?><p><a href="staff.php" class="muted">← Staff &amp; access</a></p><?php endif;
+if (!$readonly && $me['role'] === 'staff'): ?><div class="flash ok" style="margin-bottom:14px">⏳ <b>Your account is waiting for approval.</b> You can complete your profile and set up Account security now. The rest of the dashboard unlocks when an admin approves you, and we will email you.</div><?php endif; ?>
 <div class="card"><div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><?= tutor_photo_html($viewId, 84) ?><div style="flex:1;min-width:240px"><h3 style="margin:0"><?= e($a['name']) ?></h3>
   <div class="muted"><?= e(role_label($a['role'])) ?> · <?= e($a['email']) ?><?= $a['status'] === 'pending' ? ' · <b>Waiting for approval</b>' : '' ?></div>
   <?php if ($myCourses): ?><div class="small" style="margin-top:4px">Teaches: <?= e(implode(', ', array_column($myCourses, 'title'))) ?></div><?php endif; ?></div></div>

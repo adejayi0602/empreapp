@@ -5,7 +5,7 @@ $paths = [
   ['🎓', 'Student / scholar', 'Learn at Empre Technologies Academy. Sign in to your dashboard, or apply for the scholarship.', ['Sign in', 'student-login.php', true], ['Apply for the scholarship', 'scholarship-apply.php', false]],
   ['🤝', 'Partner', 'Fund, refer or equip scholars through your own Fellowship, and follow its impact.', ['Sign in', 'partner.php', true], ['Become a partner', 'partner.php?mode=signup', false]],
   ['👩‍🏫', 'Tutor', 'Teach a course at the Academy. Approved tutors sign in to the teaching dashboard.', ['Sign in', 'tutor.php', true], ['Apply to teach', 'tutor-signup.php', false]],
-  ['🛠', 'Empre staff', 'Team members: sign in to your Empre dashboard.', ['Staff sign in', 'staffs.php', true]],
+  ['🛠', 'Empre staff', 'Team members: sign in to your Empre dashboard, or join the team.', ['Staff sign in', 'staffs.php', true], ['Join as staff', 'staff-signup.php', false]],
 ];
 include __DIR__ . '/inc/head.php';
 ?>

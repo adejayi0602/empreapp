@@ -135,6 +135,7 @@ function acct_block_reason(string $table, array $u): ?string {
     if ($table === 'admins') {
         $st = (string)($u['status'] ?? 'active');
         if ($st === 'pending') return 'Your tutor application is waiting for approval. We will email you as soon as it is approved. You cannot sign in until then.';
+        if ($st === 'declined' && ($u['role'] ?? '') === 'staff') return 'Your request to join the Empre team was not approved. Please contact the Empre team if you have questions.';
         if ($st === 'declined') return 'Your tutor application was not approved. Please contact the Empre team if you have questions.';
         if ((int)$u['active'] !== 1 && !(int)($u['self_deactivated'] ?? 0)) return 'This account has been suspended. Please contact the Super Admin.';
     }
@@ -211,6 +212,33 @@ function tutor_decline(int $aid, string $by): bool {
     $a = q1("SELECT * FROM admins WHERE id=? AND status='pending'", [$aid]); if (!$a) return false;
     run("UPDATE admins SET status='declined', active=0 WHERE id=?", [$aid]); log_act('staff', $aid, 'Tutor application declined by ' . $by);
     send_mail($a['email'], 'Your Empre tutor application', "Hello {$a['name']},\n\nThank you for your interest in teaching with Empre Technologies Academy. We are unable to approve your application at this time.\n\nYou are welcome to contact us if you have any questions.");
+    return true;
+}
+
+/* ------------------------------------------------------------------ staff sign-up and approval
+ * A person who joins as staff gets the 'staff' access level: they can sign in and complete their own
+ * profile, nothing else. An admin approves them by giving a real access level. */
+function staff_notify_new(int $aid): void {
+    $a = q1("SELECT * FROM admins WHERE id=?", [$aid]); if (!$a) return;
+    $body = "Someone has joined as staff and is waiting for you to give them access.\n\nName: {$a['name']}\nEmail: {$a['email']}\nPhone: {$a['phone']}\n" . ($a['title'] ? "Job title: {$a['title']}\n" : '') . ($a['signup_note'] ? "Note: {$a['signup_note']}\n" : '') . "\nUntil you approve them they can only see their own profile.\nReview and approve: " . site_url('admin/staff.php');
+    $to = [NOTIFY_EMAIL]; foreach (q("SELECT email FROM admins WHERE active=1 AND role='super_admin' AND email<>''") as $r) $to[] = $r['email'];
+    foreach (array_unique($to) as $t) send_mail($t, 'New staff sign-up: ' . $a['name'], $body);
+}
+function staff_approve(int $aid, string $role, string $title, string $by): bool {
+    $a = q1("SELECT * FROM admins WHERE id=? AND role='staff' AND status='active'", [$aid]);
+    if (!$a || !isset(ROLES[$role]) || in_array($role, ['staff', 'super_admin'], true)) return false;
+    run("UPDATE admins SET role=?, title=?, active=1, approved_at=?, approved_by=? WHERE id=?", [$role, $title !== '' ? $title : (string)$a['title'], now(), $by, $aid]);
+    if ($role === 'tutor') tutor_autoassign();
+    log_act('staff', $aid, 'Staff sign-up approved by ' . $by . ' · Access level: ' . role_label($role));
+    $html = brand_mail_html('Welcome to the team, ' . explode(' ', $a['name'])[0] . '!', "Your staff account has been approved. Your access level is " . role_label($role) . ". Sign in to see what you can now do.", 'Sign in', site_url('admin/login.php'), 'good', 'Staff account approved', '', 'You are receiving this because you joined the Empre Technologies team.');
+    $ok = brand_send_html($a['email'], 'Your Empre staff account is approved', $html, "Your staff account has been approved (" . role_label($role) . "). Sign in: " . site_url('admin/login.php'));
+    log_mail($a['email'], 'Your Empre staff account is approved', 'staff', $ok ? 'sent' : 'failed', $html, 'Staff approved');
+    return true;
+}
+function staff_decline(int $aid, string $by): bool {
+    $a = q1("SELECT * FROM admins WHERE id=? AND role='staff' AND status='active'", [$aid]); if (!$a) return false;
+    run("UPDATE admins SET status='declined', active=0 WHERE id=?", [$aid]); log_act('staff', $aid, 'Staff sign-up declined by ' . $by);
+    send_mail($a['email'], 'Your Empre staff sign-up', "Hello {$a['name']},\n\nThank you for your interest in joining the Empre Technologies team. We are unable to approve your account at this time.\n\nYou are welcome to contact us if you have any questions.");
     return true;
 }
 
@@ -484,11 +512,12 @@ function mfa_enforce(): void {
 function admin_gateway_page(): void {
     ?><!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Empre Admin</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="../assets/css/admin.css">
-<style>.gw{max-width:760px;margin:0 auto;padding:40px 18px}.gw-top{text-align:center;margin-bottom:22px}.gw-top img{width:54px}.gw-top h1{margin:10px 0 4px}.gw-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:640px){.gw-grid{grid-template-columns:1fr}}
+<style>.gw{max-width:980px;margin:0 auto;padding:40px 18px}.gw-top{text-align:center;margin-bottom:22px}.gw-top img{width:54px}.gw-top h1{margin:10px 0 4px}.gw-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}@media(max-width:640px){.gw-grid{grid-template-columns:1fr}}
 .gw-card{background:#fff;border:1px solid #e8e4df;border-radius:16px;padding:24px;text-align:center;display:flex;flex-direction:column;gap:10px}.gw-card .ic{font-size:38px}.gw-card h2{margin:0;font-size:20px}.gw-card p{margin:0;color:#6b6767;font-size:14px;flex:1}.gw-card .btn{display:block;padding:12px 16px;box-sizing:border-box;text-align:center}.gw-mfa{margin-top:18px;background:#fff7ea;border:1px solid #f5d9a8;border-radius:12px;padding:14px 16px;font-size:14px;color:#373434}</style></head><body style="background:#faf8f5">
 <div class="gw"><div class="gw-top"><img src="../assets/img/logo-icon.png" alt=""><h1>Empre Admin</h1><p class="muted" style="margin:0">Choose how you would like to continue</p></div>
 <div class="gw-grid">
 <div class="gw-card"><div class="ic">🔑</div><h2>Existing staff</h2><p>Sign in to your Empre dashboard. Approved tutors sign in here too.</p><a class="btn" href="login.php">Log in</a></div>
+<div class="gw-card"><div class="ic">🛠</div><h2>Join as staff</h2><p>Part of the Empre team? Sign up and complete your profile. An admin approves your account to unlock your features.</p><a class="btn ghost" href="../staff-signup.php">Join as staff</a></div>
 <div class="gw-card"><div class="ic">🎓</div><h2>Become a tutor</h2><p>New here? Sign up, choose the courses you would like to teach, and we will approve your account.</p><a class="btn ghost" href="../tutor-signup.php">Sign up as a tutor</a></div></div>
 <p class="muted" style="text-align:center;margin-top:16px">Funding or referring scholars? <a href="../partner.php"><b>Partner portal</b></a> · Student? <a href="../student-login.php"><b>Student sign in</b></a> · Not sure? <a href="../signin.php"><b>Choose your path</b></a></p>
 <div class="gw-mfa">🔐 <b>MFA is important.</b> Two-step sign-in keeps your account and your students' data safe. Staff and tutors can switch it on in <b>Account security</b>. If you skip it, it becomes <b>required <?= MFA_GRACE_DAYS ?> days after your first sign-in</b>.</div></div></body></html><?php

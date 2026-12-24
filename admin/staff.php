@@ -45,6 +45,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     case 'approve':
         if ($target && tutor_approve($id, $me['name'])) flash($target['name'] . ' is approved. Their tutor account is now active and they have been emailed.'); else flash('That application is not waiting for approval.', 'err');
         redirect('staff.php');
+    case 'approve_staff':
+        $lvl = post('role'); $ttl = in_array(post('title'), TITLES, true) ? post('title') : '';
+        if ($target && staff_approve($id, $lvl, $ttl, $me['name'])) flash($target['name'] . ' is approved as ' . role_label($lvl) . '. They have been emailed.'); else flash('Choose an access level (not Super Admin) for someone who is waiting for approval.', 'err');
+        redirect('staff.php');
+    case 'decline_staff':
+        if ($target && staff_decline($id, $me['name'])) flash('Sign-up declined and the person was emailed.'); else flash('That person is not waiting for approval.', 'err');
+        redirect('staff.php');
     case 'decline':
         if ($target && tutor_decline($id, $me['name'])) flash('Application declined and the applicant was emailed.'); else flash('That application is not waiting for approval.', 'err');
         redirect('staff.php');
@@ -60,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('staff.php');
 }
 $pending = q("SELECT a.*, (SELECT GROUP_CONCAT(c.title, ', ') FROM tutor_courses t JOIN courses c ON c.id=t.course_id WHERE t.admin_id=a.id) courses FROM admins a WHERE a.status='pending' ORDER BY a.signup_at");
+$newStaff = q("SELECT * FROM admins WHERE role='staff' AND status='active' AND active=1 ORDER BY signup_at");
 $staff = q("SELECT a.*, (SELECT COUNT(*) FROM tasks t WHERE t.assigned_to=a.id AND t.status='In Progress') open_tasks,
                    (SELECT COUNT(*) FROM tasks t WHERE t.assigned_to=a.id AND t.status='Completed') done_tasks FROM admins a ORDER BY a.active DESC, a.name");
 admin_head($edit ? 'Edit staff member' : 'Staff & access', 'staff');
@@ -75,6 +83,11 @@ if ($edit): ?>
 <button class="btn">Save changes</button> <a class="btn ghost" href="staff.php">Cancel</a></form>
 <?php activity_box('staff', (int)$edit['id']); admin_foot(); exit; endif; ?>
 
+<?php if ($newStaff): ?><div class="card" style="border-left:4px solid #F77F00"><h3>New staff waiting for access (<?= count($newStaff) ?>)</h3><p class="muted small">They joined through the staff sign-up page and can only see their own profile. Choose an access level and approve to unlock features.</p><div class="tw"><table><thead><tr><th>Person</th><th>Access level to give</th><th>Joined</th><th></th></tr></thead><tbody>
+<?php foreach ($newStaff as $s): ?><tr><td><b><?= e($s['name']) ?></b><br><span class="muted small"><?= e($s['email']) ?> · <?= e($s['phone']) ?></span><?= $s['signup_note'] ? '<br><span class="small">“' . e($s['signup_note']) . '”</span>' : '' ?></td>
+<td><form method="post" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $s['id'] ?>"><select name="role" required><option value="">Choose…</option><?php foreach (ROLES as $k => $r): if (in_array($k, ['staff', 'super_admin'], true)) continue; ?><option value="<?= $k ?>"><?= e($r['label']) ?></option><?php endforeach; ?></select><select name="title"><option value="">Title: keep</option><?= opts(TITLES, (string)$s['title']) ?></select><button class="btn sm" name="action" value="approve_staff">✓ Approve</button> <button class="btn sm danger" name="action" value="decline_staff" formnovalidate onclick="return confirm('Decline this sign-up?')">Decline</button></form></td>
+<td class="muted small"><?= e(dt($s['signup_at'], 'd M Y, H:i')) ?></td><td class="num"><a class="btn sm ghost" href="my-profile.php?id=<?= $s['id'] ?>">Profile</a></td></tr>
+<?php endforeach; ?></tbody></table></div></div><?php endif; ?>
 <?php if ($pending): ?><div class="card" style="border-left:4px solid #F77F00"><h3>Tutor applications waiting for approval (<?= count($pending) ?>)</h3><p class="muted small">Their accounts stay inactive and cannot sign in until you approve them. Approving gives them the Tutor access level and the courses they chose.</p><div class="tw"><table><thead><tr><th>Applicant</th><th>Wants to teach</th><th>Applied</th><th></th></tr></thead><tbody>
 <?php foreach ($pending as $s): ?><tr><td><b><?= e($s['name']) ?></b><br><span class="muted small"><?= e($s['email']) ?> · <?= e($s['phone']) ?></span><?= $s['signup_note'] ? '<br><span class="small">“' . e($s['signup_note']) . '”</span>' : '' ?></td><td class="small"><?= e((string)$s['courses']) ?></td><td class="muted small"><?= e(dt($s['signup_at'], 'd M Y, H:i')) ?></td>
 <td class="num"><div class="actions"><form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $s['id'] ?>"><button class="btn sm" name="action" value="approve">✓ Approve</button> <button class="btn sm danger" name="action" value="decline" onclick="return confirm('Decline this application?')">Decline</button></form></div></td></tr>
@@ -88,7 +101,7 @@ if ($edit): ?>
 <td><?= e($s['title'] ?: '—') ?></td><td><?= e(role_label($s['role'])) ?></td>
 <td class="small"><?= (int)$s['open_tasks'] ?> in progress<br><span class="muted"><?= (int)$s['done_tasks'] ?> completed</span></td>
 <td class="muted small"><?= e(dt($s['last_login'], 'd M Y, H:i')) ?></td>
-<td><?= badge($s['status'] === 'pending' ? 'Pending approval' : ($s['status'] === 'declined' ? 'Declined' : ($s['active'] ? 'Active' : ((int)$s['self_deactivated'] ? 'Deactivated by owner' : 'Suspended')))) ?><?= (int)$s['totp_enabled'] ? '<br><span class="muted small">🔐 MFA on</span>' : '' ?></td>
+<td><?= badge($s['role'] === 'staff' && $s['status'] === 'active' && $s['active'] ? 'Awaiting access' : ($s['status'] === 'pending' ? 'Pending approval' : ($s['status'] === 'declined' ? 'Declined' : ($s['active'] ? 'Active' : ((int)$s['self_deactivated'] ? 'Deactivated by owner' : 'Suspended'))))) ?><?= (int)$s['totp_enabled'] ? '<br><span class="muted small">🔐 MFA on</span>' : '' ?></td>
 <td class="num"><div class="actions"><a class="btn sm ghost" href="staff.php?id=<?= $s['id'] ?>">Edit</a><a class="btn sm ghost" href="my-profile.php?id=<?= $s['id'] ?>">Profile</a>
 <?php if ((int)$s['id'] !== (int)$me['id']): ?><form method="post" data-confirm="Remove <?= e($s['name']) ?>? Their open tasks will become Not Assigned."><?= csrf_field() ?><input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= $s['id'] ?>"><button class="btn sm danger">Remove</button></form><?php endif; ?></div></td></tr>
 <?php endforeach; ?></tbody></table></div></div>

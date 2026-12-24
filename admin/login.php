@@ -55,5 +55,5 @@ $state = login_state('admins');
 <div class="f"><label>Password</label><input type="password" name="password" required></div>
 <button class="btn" style="width:100%">Sign in</button>
 <p class="muted small" style="text-align:center;margin-top:12px"><a href="forgot-password.php">Forgot password?</a></p>
-<p class="muted small" style="text-align:center;margin-top:14px">Want to teach with us? <a href="../tutor-signup.php">Sign up to become a tutor</a> · <a href="./">Back</a></p>
+<p class="muted small" style="text-align:center;margin-top:14px">New on the team? <a href="../staff-signup.php">Join as staff</a> · Want to teach? <a href="../tutor-signup.php">Become a tutor</a> · <a href="./">Back</a></p>
 <?php endif; ?></form></div></body></html>

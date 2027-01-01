@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Server-side permission check for every action (the UI also hides buttons, but this is what enforces it)
     $need = ['profile' => 'students.edit', 'application' => 'students.edit', 'add_invoice' => 'billing.manage', 'quick_plan' => 'billing.manage',
              'cancel_invoice' => 'billing.manage', 'reopen_invoice' => 'billing.manage', 'add_payment' => 'billing.manage', 'payment_status' => 'billing.manage',
-             'delete_invoice' => 'billing.delete', 'delete_payment' => 'billing.delete', 'delete_student' => 'students.delete', 'request_delete' => 'students.delete', 'approve_delete' => 'students.delete', 'decline_delete' => 'students.delete', 'learn_activate' => 'settings.manage', 'learn_lock' => 'settings.manage'];
+             'pay_nudge' => 'billing.manage', 'wa_pay_nudge' => 'billing.manage', 'delete_invoice' => 'billing.delete', 'delete_payment' => 'billing.delete', 'delete_student' => 'students.delete', 'request_delete' => 'students.delete', 'approve_delete' => 'students.delete', 'decline_delete' => 'students.delete', 'learn_activate' => 'settings.manage', 'learn_lock' => 'settings.manage'];
     if (!isset($need[$a])) deny();
     require_perm($need[$a]);
     switch ($a) {
@@ -116,6 +116,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($p && $p['status'] !== 'Confirmed') { run("DELETE FROM payments WHERE id=?", [$p['id']]); flash('Payment removed.'); }
         else flash('Confirmed payments have a receipt and cannot be deleted. Mark it Rejected if it was a mistake.', 'err');
         break;
+    case 'pay_nudge':
+        $why = pay_nudge_block($s, true); if ($why === '' && $s['email'] === '') $why = 'noemail';
+        if ($why === '' && pay_nudge($id, $me)) flash('Reminder to pay emailed to ' . $s['name'] . '.'); else flash($why === 'noemail' ? 'This student has no email address.' : pay_nudge_reason($why), 'err');
+        break;
+    case 'wa_pay_nudge':
+        $u = pay_wa_url($s);
+        if ($u === '') { $why = pay_nudge_block($s); flash($why !== '' ? pay_nudge_reason($why) : 'This phone number cannot be used for WhatsApp. Edit the profile to correct it.', 'err'); break; }
+        log_act('student', $id, 'Reminder to pay opened in WhatsApp by ' . $me);
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opening WhatsApp</title><meta http-equiv="refresh" content="0;url=' . e($u) . '"></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:60px 20px"><p>Opening WhatsApp for ' . e($s['name']) . '…</p><p><a href="' . e($u) . '" style="display:inline-block;background:#25D366;color:#073b1d;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:700">Open WhatsApp</a></p></body></html>'; exit;
     case 'learn_activate':
         foreach (q("SELECT id FROM enrollments WHERE student_id=? AND status='Pending'", [$id]) as $pe) learn_activate((int)$pe['id'], $me . ' (fee waived)');
         flash('Dashboard unlocked without a payment.'); break;
@@ -153,6 +162,10 @@ admin_head($s['name'], 'students'); ?>
   <?php if (can('billing.view')): ?><div class="totals" style="margin:0;min-width:min(100%,560px)"><div><small>Total due</small><b><?= e(money($t['due'])) ?></b></div><div><small>Invoiced</small><b><?= e(money($t['invoiced'])) ?></b></div><div><small>Paid</small><b><?= e(money($t['paid'])) ?></b></div><div class="bal"><small>Balance</small><b><?= e(money(max(0, $t['balance']))) ?></b></div></div><?php endif; ?>
 </div>
 
+<?php if ($canBill && pay_nudge_block($s) === ''): ?><div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><b>Fee not paid yet:</b>
+<form method="post" style="margin:0"><?= csrf_field() ?><button class="btn" name="action" value="pay_nudge">💳 Remind to pay</button></form><?= tip('Emails this student a reminder to pay their fee and unlock their dashboard. It cannot be sent twice within 12 hours.') ?>
+<form method="post" style="margin:0" target="_blank"><?= csrf_field() ?><button class="btn" style="background:#25D366;border-color:#25D366;color:#073b1d" name="action" value="wa_pay_nudge" <?= pay_wa_url($s) !== '' ? '' : 'disabled' ?>>💬 Remind on WhatsApp</button></form><?= tip('Opens WhatsApp with a short message ready to send. It is sent from your own WhatsApp, so you press Send.') ?>
+<?php if (!empty($s['pay_nudge_count'])): ?><span class="muted small">Reminded by email <?= (int)$s['pay_nudge_count'] ?>×, last <?= e(dt($s['pay_nudged_at'], 'j M, g:i a')) ?></span><?php endif; ?></div><?php endif; ?>
 <?php $ens = q("SELECT e.*, c.title ctitle, a.name tname FROM enrollments e JOIN courses c ON c.id=e.course_id LEFT JOIN admins a ON a.id=e.tutor_id WHERE e.student_id=? ORDER BY e.id", [$id]); ?>
 <div class="card"><h3>Scholarship account</h3>
 <?php if ($s['password_hash']): ?><p class="muted small" style="margin-top:-6px">Student dashboard: <?= $s['activated_at'] ? '<b>unlocked</b> on ' . e(dt($s['activated_at'])) : '<b>locked</b> until the application fee is confirmed' ?><?= $s['last_login'] ? ' · last sign-in ' . e(dt($s['last_login'], 'd M Y, H:i')) : '' ?></p>

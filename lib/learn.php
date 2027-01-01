@@ -74,7 +74,7 @@ function learn_schema(PDO $pdo): void {
     learn_add_cols($pdo, 'courses', ['scholarship' => 'INTEGER DEFAULT 1', 'app_fee' => 'REAL', 'months' => 'INTEGER DEFAULT 4', 'pass_mark' => 'INTEGER']);
     learn_add_cols($pdo, 'students', ['password_hash' => 'TEXT', 'photo' => 'TEXT', 'dob' => 'TEXT', 'address' => 'TEXT', 'state' => 'TEXT', 'country' => "TEXT DEFAULT 'Nigeria'",
         'bio' => 'TEXT', 'occupation' => 'TEXT', 'linkedin' => 'TEXT', 'github' => 'TEXT', 'emergency_name' => 'TEXT', 'emergency_phone' => 'TEXT',
-        'activated_at' => 'TEXT', 'last_login' => 'TEXT', 'unlock_override' => 'INTEGER']);
+        'activated_at' => 'TEXT', 'last_login' => 'TEXT', 'unlock_override' => 'INTEGER', 'pay_nudged_at' => 'TEXT', 'pay_nudge_count' => 'INTEGER DEFAULT 0']);
     learn_add_cols($pdo, 'invoices', ['kind' => "TEXT DEFAULT ''", 'enrollment_id' => 'INTEGER']);
     learn_add_cols($pdo, 'payments', ['proof' => 'TEXT', 'proof_name' => 'TEXT', 'by_student' => 'INTEGER DEFAULT 0']);
     if (!$pdo->query("SELECT 1 FROM settings WHERE k='learn_seeded'")->fetch()) {
@@ -213,6 +213,44 @@ function learn_mail(string $to, string $subject, string $headline, string $text,
     $ok = brand_send_html($to, $subject, $html, $headline . "\n\n" . $text . ($btn ? "\n\n" . $btn . ': ' . site_url($path) : ''));
     log_mail($to, $subject, 'student', $ok ? 'sent' : 'failed', $html, $text);
 }
+/* ---------- reminding students to pay the application fee ----------
+ * Only students whose dashboard is still locked and who still owe money are reminded. Anyone who has already submitted a
+ * payment that is waiting to be confirmed is left alone: they have done their part. */
+function pay_nudge_block(array $s, bool $email = false): string {
+    if (!empty($s['activated_at']) || in_array((string)($s['status'] ?? ''), ['Enrolled', 'Completed', 'Withdrawn'], true)) return 'done';
+    if (student_totals($s)['balance'] <= 0.004) return 'nofee';
+    if ((int)qv("SELECT COUNT(*) FROM payments WHERE student_id=? AND status='Pending'", [$s['id']]) > 0) return 'pending';
+    if ($email && !empty($s['pay_nudged_at']) && strtotime((string)$s['pay_nudged_at']) > time() - 12 * 3600) return 'recent';
+    return '';
+}
+function pay_nudge_reason(string $why): string {
+    return ['done' => 'This student is already enrolled, so there is nothing to remind.', 'nofee' => 'This student has nothing left to pay.',
+            'pending' => 'This student has already sent a payment that is waiting for you to confirm it. Confirm it under Payments & receipts instead.',
+            'recent' => 'A reminder was already emailed in the last 12 hours.'][$why] ?? 'This student cannot be reminded.';
+}
+function pay_nudge_fee_label(array $s): string { return student_plan((int)$s['id']) === 'Scholarship' ? 'application fee' : 'course fee'; }
+function pay_nudge_text(array $s): string {
+    $bal = money(max(0, student_totals($s)['balance'])); $fee = pay_nudge_fee_label($s);
+    return "Your place at Empre Technologies Academy ({$s['course_title']}) is not complete yet. Your learning portal and dashboard unlock only after your $fee of $bal is paid and confirmed. It is the only way to be fully enrolled and start taking classes.";
+}
+/** Reminder email. Not sent twice within 12 hours, so a double click cannot spam anyone. */
+function pay_nudge(int $id, string $by): bool {
+    $s = q1("SELECT * FROM students WHERE id=?", [$id]); if (!$s || $s['email'] === '' || pay_nudge_block($s, true) !== '') return false;
+    $first = explode(' ', trim((string)$s['name']))[0];
+    learn_mail($s['email'], 'Reminder: pay your Empre ' . pay_nudge_fee_label($s) . ' to unlock your dashboard', 'Your dashboard is waiting, ' . $first,
+        pay_nudge_text($s) . "\n\nWhat to do:\n1. Sign in to your student dashboard.\n2. Pay by bank transfer (the account details are on your dashboard).\n3. Submit your payment reference. We confirm it and unlock everything.", 'Sign in and pay', 'student-login.php', 'warn', 'Action needed');
+    run("UPDATE students SET pay_nudged_at=?, pay_nudge_count=COALESCE(pay_nudge_count,0)+1, updated_at=? WHERE id=?", [now(), now(), $id]);
+    log_act('student', $id, 'Reminder to pay the ' . pay_nudge_fee_label($s) . ' emailed by ' . $by);
+    return true;
+}
+/** wa.me address with a short reminder. '' unless the student can be reminded and has a usable phone number. */
+function pay_wa_url(array $s): string {
+    $num = sch_wa_number((string)($s['phone'] ?? '')); if ($num === '' || pay_nudge_block($s) !== '') return '';
+    $first = explode(' ', trim((string)$s['name']))[0];
+    $msg = "*Hello $first!*\n\n" . pay_nudge_text($s) . "\n\nWhat to do:\n1. Sign in: " . site_url('student-login.php') . "\n2. Pay by bank transfer (the account details are on your dashboard).\n3. Submit your payment reference. We confirm it and unlock everything.\n\nReply here if you need any help.";
+    return 'https://wa.me/' . $num . '?text=' . rawurlencode($msg);
+}
+
 /** Called when the application fee is confirmed (or waived): unlocks the student and starts the course clock. */
 function learn_activate(int $enId, string $by): void {
     $en = q1("SELECT e.*, c.title ctitle, c.months FROM enrollments e JOIN courses c ON c.id=e.course_id WHERE e.id=?", [$enId]);
